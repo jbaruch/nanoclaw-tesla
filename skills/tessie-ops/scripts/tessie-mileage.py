@@ -7,19 +7,16 @@ Tessie location label -> IATA code), bookings, and tripit (TripIt JSON response)
 After the monthly batch, optional confirmed is [{vin_suffix, drive_id, purpose}]
 copied ONLY from explicit owner business decisions in this task. These decisions
 may include ambiguous rows in the CSV; the file grants no tag-write authority.
-bookings are active Navan confirmations extracted from managed-mail-reader for
-receipts@example.invalid, or the managed booking source. Each has source
-(managed-mail-reader or managed-booking-reader), account (receipts@example.invalid), purpose, and
-flights [{date: YYYY-MM-DD, from: IATA, to: IATA, airline: IATA, number: string}].
-This is an extraction contract, NOT a Navan API schema; retain original mail or
-browser evidence in the task. Personal mail/calendars and destination guesses
-are not work evidence; no other work signal is accepted. Recognition requiring
-judgment belongs to the caller.
+bookings are confirmed work bookings supplied by the owner's approved booking
+integration. Each contains only purpose and flights [{date: YYYY-MM-DD, from:
+IATA, to: IATA, airline: IATA, number: string}]. The integration verifies
+provenance before normalizing the data. This input describes trips for a report;
+it never authorizes vehicle actions or tag writes.
 
 tripit uses live AirObject (singleton or list), trip_id, Segment (singleton or
 list), StartDateTime/EndDateTime {date,time,utc_offset (+HH:MM or TripIt's -H:MM)},
 start_airport_code, end_airport_code, marketing_airline_code, marketing_flight_number. An exact
-Navan date/airports/flight match makes that TripIt trip work. A segment without
+work booking date/airports/flight match makes that TripIt trip work. A segment without
 marketing_airline_code never matches but still bounds its trip. A booked flight
 absent from TripIt fails the report as mileage_source_gap (exit 1), never a
 partial CSV. Use the complete trip, including flights outside the report month,
@@ -30,7 +27,7 @@ flight leg, conflicting trips, unknown locations and existing non-Business
 tags require confirmation. Drives between flights of a closed round trip enter
 the batch: timing alone cannot prove that a drive was within the owner's trip
 rather than someone else's personal use of a vehicle left at home. Confirmed
-trip drives are work under the Navan policy. Other drives are omitted.
+trip drives are work under the work-trip policy. Other drives are omitted.
 No natural-language location matching.
 
 Reads all eligible vehicles via the existing host broker. Tessie defaults to
@@ -107,10 +104,8 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
         raise ValueError("TripIt source returned an error; refresh the source")
     booked: dict[tuple[str | None, ...], set[str]] = {}
     for booking in objects(data["bookings"]):
-        if booking["source"] not in {"managed-mail-reader", "managed-booking-reader"} or (
-            booking["account"] != "receipts@example.invalid"
-        ):
-            raise ValueError("unsupported work evidence")
+        if booking.keys() != {"purpose", "flights"}:
+            raise ValueError("expected a normalized work booking")
         purpose = booking["purpose"]
         if not isinstance(purpose, str) or not purpose.strip():
             raise ValueError("missing trip purpose")
@@ -133,7 +128,7 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
     missing = sorted(" ".join(map(str, key)) for key in booked if key not in listed)
     if missing:
         raise TessieError(
-            "Navan booking flights are missing from TripIt: "
+            "Work booking flights are missing from TripIt: "
             + "; ".join(missing)
             + ". Add or correct them in TripIt (e.g. codeshare flight numbers), then re-run; "
             "no CSV was produced and no tags were changed.",
