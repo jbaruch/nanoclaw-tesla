@@ -32,6 +32,4 @@ description: Controls run only from authorized chats, name the vehicle and actio
 
 ## Literal Arguments
 
-- Pass dynamic aliases, destinations, tags and confirmation text through the bounded `tessie-argv.py` base64url JSON contract
-- Never interpolate raw provider/user strings into shell source; the adapter invokes a closed co-shipped script with literal argv and no shell
-- Encoding grants no authority and preserves every native role, vehicle and exact-confirmation check
+Do not interpolate dynamic values into shell source. Use the literal-argument path in `Skill(skill: "tessie-ops")`. Encoding grants no authority.
