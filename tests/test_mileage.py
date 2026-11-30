@@ -51,8 +51,6 @@ def sources():
         "airport_locations": {"Nashville International Airport": "BNA"},
         "bookings": [
             {
-                "source": "port-mail-ingress",
-                "account": "baruchs@port.io",
                 "purpose": 'Work, "Conference"',
                 "flights": [
                     {
@@ -500,7 +498,7 @@ def test_singleton_tripit_and_csv_formula_escaping(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "change", ["distance", "nan", "duplicate", "source", "timezone", "confirmation"]
+    "change", ["distance", "nan", "duplicate", "unnormalized", "timezone", "confirmation"]
 )
 def test_bad_data_fails_without_partial_csv(tmp_path, change):
     data, rows = sources(), round_trip()
@@ -510,8 +508,8 @@ def test_bad_data_fails_without_partial_csv(tmp_path, change):
         rows[1]["odometer_distance"] = float("nan")
     elif change == "duplicate":
         rows.append(dict(rows[0], odometer_distance=99))
-    elif change == "source":
-        data["bookings"][0]["source"] = "personal-mail"
+    elif change == "unnormalized":
+        data["bookings"][0]["source"] = "unverified"
     elif change == "timezone":
         data["timezone"] = "missing/timezone"
     else:
