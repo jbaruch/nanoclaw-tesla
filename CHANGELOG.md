@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.12 — 2026-11-30
+
+- docs(tessie): use the skill for literal argument encoding (#36)
+
 ## 0.5.11 — 2026-11-24
 
 - fix(running-late): admit the time-sensitive poll session (#35)
