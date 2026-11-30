@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.13 — 2026-11-30
+
+- chore(deps): update non-major dependencies (#37)
+
 ## 0.5.12 — 2026-11-30
 
 - docs(tessie): use the skill for literal argument encoding (#36)
