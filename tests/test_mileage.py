@@ -1,4 +1,4 @@
-"""Replay documented Tessie/TripIt shapes; Navan rows are explicit extractions.
+"""Replay documented Tessie/TripIt shapes; booking rows are explicit extractions.
 
 Shape evidence: https://developer.tessie.com/reference/get-drives (results,
 started_at/ended_at, odometer_distance, tag) and
