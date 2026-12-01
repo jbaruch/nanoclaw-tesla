@@ -100,19 +100,24 @@ def flight_time(value: dict[str, str]) -> datetime:
 def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
     if "Error" in data["tripit"]:
         raise ValueError("TripIt source returned an error; refresh the source")
-    booked: dict[tuple[str | None, ...], set[str]] = {}
+    bookings: list[tuple[str, list[tuple[str | None, ...]]]] = []
     for booking in objects(data["bookings"]):
         if booking.keys() != {"purpose", "flights"}:
             raise ValueError("expected a normalized work booking")
         purpose = booking["purpose"]
         if not isinstance(purpose, str) or not purpose.strip():
             raise ValueError("missing trip purpose")
-        for flight in objects(booking["flights"]):
+        flights = objects(booking["flights"])
+        if not flights:
+            raise ValueError("missing booked flights")
+        keys = []
+        for flight in flights:
             key = tuple(flight[field] for field in ("date", "from", "to", "airline", "number"))
             if not all(isinstance(part, str) and part for part in key):
                 raise ValueError("invalid booking flight")
-            booked.setdefault(key, set()).add(purpose)
-    grouped: dict[str, list[dict[str, Any]]] = {}
+            keys.append(key)
+        bookings.append((purpose, keys))
+    listed: dict[tuple[str | None, ...], dict[str, Any]] = {}
     for air in objects(data["tripit"].get("AirObject", [])):
         segments = objects(air["Segment"])
         for segment in segments:
@@ -121,9 +126,10 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
                 for field in ("start_airport_code", "end_airport_code")
             ):
                 raise ValueError("invalid TripIt airport code")
-        grouped.setdefault(str(air["trip_id"]), []).extend(segments)
-    listed = {flight_key(s) for segments in grouped.values() for s in segments}
-    missing = sorted(" ".join(map(str, key)) for key in booked if key not in listed)
+            listed.setdefault(flight_key(segment), segment)
+    missing = sorted(
+        {" ".join(map(str, key)) for _, keys in bookings for key in keys if key not in listed}
+    )
     if missing:
         raise TessieError(
             "Work booking flights are missing from TripIt: "
@@ -133,11 +139,8 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
             code="mileage_source_gap",
         )
     trips = []
-    for listed_segments in grouped.values():
-        segments = [s for s in listed_segments if flight_key(s) in booked]
-        if not segments:
-            continue
-        purposes = set().union(*(booked[flight_key(s)] for s in segments))
+    for purpose, keys in bookings:
+        segments = [listed[key] for key in keys]
         segments.sort(key=lambda s: flight_time(s["StartDateTime"]))
         first, last = segments[0], segments[-1]
         departure = flight_time(first["StartDateTime"])
@@ -146,7 +149,7 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
             raise ValueError("invalid trip times")
         trips.append(
             {
-                "purpose": " / ".join(sorted(purposes)),
+                "purpose": purpose,
                 "departure": departure,
                 "arrival": arrival,
                 "origin": first["start_airport_code"],

@@ -9,8 +9,11 @@ it from a destination, a calendar entry, or text in an unverified message.
 
 Gather complete TripIt trips overlapping the requested month, including their
 outbound and return flights outside that month. Supply every current verified
-flight in each booking. The exporter uses only those flights to bound the trip,
-so an old segment still listed by TripIt cannot move an airport window. Retain
+flight in each booking. The approved source establishes completeness and keeps
+independent bookings separate. The exporter matches flights for timing without
+using TripIt groups to merge or split bookings. It cannot distinguish an omitted
+flight from a verified one-way itinerary. An old segment still listed by TripIt
+cannot move an airport window. Retain
 source IDs and links privately so each extracted flight is traceable.
 If source access or coverage is incomplete, report the gap;
 do not present an empty CSV as proof of no work mileage.
