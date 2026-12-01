@@ -60,7 +60,13 @@ def sources():
                         "airline": "DL",
                         "number": "123",
                     },
-                    {"date": "2025-11-05", "from": "SEA", "to": "BNA", "airline": "DL", "number": "321"},
+                    {
+                        "date": "2025-11-05",
+                        "from": "SEA",
+                        "to": "BNA",
+                        "airline": "DL",
+                        "number": "321",
+                    },
                 ],
             }
         ],
@@ -164,8 +170,14 @@ def test_verified_replacement_excludes_superseded_return(tmp_path):
     data = sources()
     itinerary = data["tripit"]["AirObject"][0]["Segment"]
     replacement = segment(
-        "2025-11-04", "14:00:00", "SEA", "BNA", "322",
-        "2025-11-04", "18:00:00", "-06:00",
+        "2025-11-04",
+        "14:00:00",
+        "SEA",
+        "BNA",
+        "322",
+        "2025-11-04",
+        "18:00:00",
+        "-06:00",
     )
     itinerary.append(replacement)
     data["bookings"][0]["flights"].pop()
@@ -174,8 +186,11 @@ def test_verified_replacement_excludes_superseded_return(tmp_path):
     )
     old_pickup = round_trip()[1]
     current_pickup = drive(
-        10003, "2025-11-04T19:00:00-06:00", "2025-11-04T19:30:00-06:00",
-        "Nashville International Airport", "Home, Nashville",
+        10003,
+        "2025-11-04T19:00:00-06:00",
+        "2025-11-04T19:30:00-06:00",
+        "Nashville International Airport",
+        "Home, Nashville",
     )
     code, result, err, _ = execute(tmp_path, data, [old_pickup, current_pickup])
     assert code == 0 and not err and result is not None
