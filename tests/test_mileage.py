@@ -59,7 +59,8 @@ def sources():
                         "to": "SEA",
                         "airline": "DL",
                         "number": "123",
-                    }
+                    },
+                    {"date": "2025-11-05", "from": "SEA", "to": "BNA", "airline": "DL", "number": "321"},
                 ],
             }
         ],
@@ -157,6 +158,28 @@ def execute(tmp_path, data, drives, *, second=None, chat=None, include_location=
     args = [str(path)] + (["--include-location"] if include_location else [])
     code = mileage.main(args, runtime=rt)
     return code, json.loads(out.getvalue()) if out.getvalue() else None, err.getvalue(), transport
+
+
+def test_verified_replacement_excludes_superseded_return(tmp_path):
+    data = sources()
+    itinerary = data["tripit"]["AirObject"][0]["Segment"]
+    replacement = segment(
+        "2025-11-04", "14:00:00", "SEA", "BNA", "322",
+        "2025-11-04", "18:00:00", "-06:00",
+    )
+    itinerary.append(replacement)
+    data["bookings"][0]["flights"].pop()
+    data["bookings"][0]["flights"].append(
+        {"date": "2025-11-04", "from": "SEA", "to": "BNA", "airline": "DL", "number": "322"}
+    )
+    old_pickup = round_trip()[1]
+    current_pickup = drive(
+        10003, "2025-11-04T19:00:00-06:00", "2025-11-04T19:30:00-06:00",
+        "Nashville International Airport", "Home, Nashville",
+    )
+    code, result, err, _ = execute(tmp_path, data, [old_pickup, current_pickup])
+    assert code == 0 and not err and result is not None
+    assert [row["drive_id"] for row in result["business"]] == [10003]
 
 
 @pytest.mark.parametrize("tag", [None, "", "Business"])
@@ -280,6 +303,7 @@ def test_competing_airport_drives_across_months_need_confirmation(tmp_path, mont
         for field in ("StartDateTime", "EndDateTime"):
             segments[0][field]["date"] = "2025-10-29"
             segments[1][field]["date"] = "2025-10-31"
+        data["bookings"][0]["flights"][1]["date"] = "2025-10-31"
         segments[1]["EndDateTime"]["time"] = "23:00:00"
         segments[1]["EndDateTime"]["utc_offset"] = "-05:00"
         times = [
@@ -454,15 +478,15 @@ def test_booking_missing_from_tripit_is_source_gap(tmp_path, field):
     assert not any(c["path"].endswith("/drives") for c in transport.calls)
 
 
-def test_segment_without_airline_code_still_bounds_trip(tmp_path):
+def test_verified_segment_without_airline_code_reports_missing_evidence(tmp_path):
     # TripIt v1 AirObject may carry marketing_airline without marketing_airline_code.
     data = sources()
     unmatched = data["tripit"]["AirObject"][0]["Segment"][1]
     del unmatched["marketing_airline_code"]
     unmatched["marketing_airline"] = "Delta"
-    code, result, err, _ = execute(tmp_path, data, round_trip())
-    assert code == 0 and not err and result is not None
-    assert [row["drive_id"] for row in result["business"]] == [10001, 10002]
+    code, result, err, transport = execute(tmp_path, data, round_trip())
+    assert code == 1 and result is None and "missing from TripIt" in err
+    assert transport.calls == []
 
 
 def test_trip_crossing_month_boundary_retains_return_and_midnight_pickup(tmp_path):
@@ -487,6 +511,7 @@ def test_singleton_tripit_and_csv_formula_escaping(tmp_path):
     data["bookings"][0]["purpose"] = '=HYPERLINK("https://example.invalid")'
     air = data["tripit"]["AirObject"][0]
     air["Segment"] = air["Segment"][0]
+    data["bookings"][0]["flights"].pop()
     data["tripit"]["AirObject"] = air
     rows = round_trip()[:1]
     rows[0]["starting_location"] = "@formula\nsecond line"

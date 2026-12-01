@@ -135,10 +135,11 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
             code="mileage_source_gap",
         )
     trips = []
-    for segments in grouped.values():
-        purposes = set().union(*(booked.get(flight_key(s), set()) for s in segments))
-        if not purposes:
+    for listed_segments in grouped.values():
+        segments = [s for s in listed_segments if flight_key(s) in booked]
+        if not segments:
             continue
+        purposes = set().union(*(booked[flight_key(s)] for s in segments))
         segments.sort(key=lambda s: flight_time(s["StartDateTime"]))
         first, last = segments[0], segments[-1]
         departure = flight_time(first["StartDateTime"])
