@@ -632,3 +632,37 @@ def test_in_trip_drive_is_exported_only_after_batch_confirmation(tmp_path):
     assert result["business"][0]["drive_id"] == 10003
     assert "Work conference local drive" in result["csv"]
     assert all(c["method"] == "GET" for c in transport.calls)
+
+
+def test_empty_booking_is_not_a_complete_itinerary(tmp_path):
+    data = sources()
+    data["bookings"][0]["flights"] = []
+    code, result, err, transport = execute(tmp_path, data, round_trip())
+    assert code == 1 and result is None
+    assert "refresh complete TripIt/Tessie source data" in err
+    assert not transport.calls
+
+
+def test_independent_bookings_stay_separate_in_shared_schedule_group():
+    data = sources()
+    outbound, back = data["bookings"][0]["flights"]
+    data["bookings"] = [
+        {"purpose": "Outbound engagement", "flights": [outbound]},
+        {"purpose": "Return engagement", "flights": [back]},
+    ]
+    trips = mileage.work_trips(data)
+    assert [trip["purpose"] for trip in trips] == ["Outbound engagement", "Return engagement"]
+    assert not any(trip["closed"] for trip in trips)
+
+
+def test_booking_spanning_schedule_groups_keeps_its_return(tmp_path):
+    data = sources()
+    air = data["tripit"]["AirObject"][0]
+    outbound, back = air["Segment"]
+    air["Segment"] = [outbound]
+    data["tripit"]["AirObject"].append({**air, "trip_id": "other", "Segment": [back]})
+    code, result, err, transport = execute(tmp_path, data, round_trip())
+    assert code == 0 and not err and result is not None
+    assert [row["drive_id"] for row in result["business"]] == [10001, 10002]
+    assert not result["ambiguous"]
+    assert all(c["method"] == "GET" for c in transport.calls)
