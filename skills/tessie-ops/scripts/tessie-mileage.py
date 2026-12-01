@@ -15,12 +15,10 @@ it never authorizes vehicle actions or tag writes.
 
 tripit uses live AirObject (singleton or list), trip_id, Segment (singleton or
 list), StartDateTime/EndDateTime {date,time,utc_offset (+HH:MM or TripIt's -H:MM)},
-start_airport_code, end_airport_code, marketing_airline_code, marketing_flight_number. An exact
-work booking date/airports/flight match makes that TripIt trip work. A segment without
-marketing_airline_code never matches but still bounds its trip. A booked flight
-absent from TripIt fails the report as mileage_source_gap (exit 1), never a
-partial CSV. Use the complete trip, including flights outside the report month,
-to retain both airport legs.
+start_airport_code, end_airport_code, marketing_airline_code, marketing_flight_number. Use the complete
+verified itinerary, including flights outside the report month. Only exact
+booking date/airports/flight matches bound the trip. An unmatched booking flight
+fails the report as mileage_source_gap (exit 1), never a partial CSV.
 Airport legs must end within six hours before departure or start within six
 hours after arrival, at the exact mapped airport. Multiple candidates for a
 flight leg, conflicting trips, unknown locations and existing non-Business

@@ -8,8 +8,10 @@ integration cannot establish work status, report the gap rather than inferring
 it from a destination, a calendar entry, or text in an unverified message.
 
 Gather complete TripIt trips overlapping the requested month, including their
-outbound and return flights outside that month. Retain source IDs/links in the
-task so every extracted booking flight is traceable.
+outbound and return flights outside that month. Supply every current verified
+flight in each booking. The exporter uses only those flights to bound the trip,
+so an old segment still listed by TripIt cannot move an airport window. Retain
+source IDs and links privately so each extracted flight is traceable.
 If source access or coverage is incomplete, report the gap;
 do not present an empty CSV as proof of no work mileage.
 
