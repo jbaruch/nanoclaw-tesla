@@ -117,6 +117,7 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
                 raise ValueError("invalid booking flight")
             keys.append(key)
         bookings.append((purpose, keys))
+    booked_keys = {key for _, keys in bookings for key in keys}
     listed: dict[tuple[str | None, ...], dict[str, Any]] = {}
     for air in objects(data["tripit"].get("AirObject", [])):
         segments = objects(air["Segment"])
@@ -126,7 +127,19 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
                 for field in ("start_airport_code", "end_airport_code")
             ):
                 raise ValueError("invalid TripIt airport code")
-            listed.setdefault(flight_key(segment), segment)
+            key = flight_key(segment)
+            if key not in booked_keys:
+                continue
+            previous = listed.setdefault(key, segment)
+            if previous is not segment and any(
+                flight_time(previous[field]) != flight_time(segment[field])
+                for field in ("StartDateTime", "EndDateTime")
+            ):
+                raise TessieError(
+                    "Verified work flight has conflicting TripIt times. Correct the itinerary "
+                    "and re-run; no CSV was produced and no tags were changed.",
+                    code="mileage_source_gap",
+                )
     missing = sorted(
         {" ".join(map(str, key)) for _, keys in bookings for key in keys if key not in listed}
     )
