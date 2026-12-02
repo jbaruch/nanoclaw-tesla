@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.14 — 2026-12-02
+
+- fix(mileage): match verified work transfers (#38)
+
 ## 0.5.13 — 2026-11-30
 
 - chore(deps): update non-major dependencies (#37)
