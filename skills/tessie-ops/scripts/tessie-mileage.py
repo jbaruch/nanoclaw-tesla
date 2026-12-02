@@ -15,8 +15,8 @@ provenance before normalizing the data. This input describes trips for a report;
 it never authorizes vehicle actions or tag writes.
 
 Optional hotel_stays lists verified hotel-only stays from the same integration,
-each exactly {purpose, city, check_in, check_out, timezone}. Use verified hotel-local ISO
-8601 timestamps with explicit UTC offsets and checkout after check-in.
+each exactly {purpose, city, check_in, check_out, timezone}. Use verified local dates (YYYY-MM-DD), or hotel-local ISO 8601 timestamps
+with explicit UTC offsets when known. Checkout follows check-in.
 A hotel-only input uses bookings: [], airport_centers: {}, and tripit: {} when
 there is no flight data. Match arrival against the check-in date and departure
 against the checkout date, using the verified IANA hotel timezone.
@@ -79,7 +79,7 @@ import math
 import re
 import sys
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -299,22 +299,27 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
             isinstance(value, str) and value.strip() for value in stay.values()
         ):
             raise ValueError("invalid hotel stay")
-        check_in = datetime.fromisoformat(stay["check_in"])
-        check_out = datetime.fromisoformat(stay["check_out"])
-        if check_in.utcoffset() is None or check_out.utcoffset() is None or check_in >= check_out:
-            raise ValueError("invalid hotel stay times")
         try:
             hotel_zone = ZoneInfo(stay["timezone"])
         except ZoneInfoNotFoundError:
             raise ValueError("invalid hotel timezone") from None
-        if any(
-            time.astimezone(hotel_zone).utcoffset() != time.utcoffset()
-            for time in (check_in, check_out)
-        ):
-            raise ValueError("hotel endpoint offset disagrees with verified timezone")
-        stays.append(
-            (stay["purpose"], city_key(stay["city"]), check_in.date(), check_out.date(), hotel_zone)
-        )
+        dates = []
+        times = []
+        for key in ("check_in", "check_out"):
+            value = stay[key]
+            if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+                dates.append(date.fromisoformat(value))
+                continue
+            time = datetime.fromisoformat(value)
+            if time.utcoffset() is None:
+                raise ValueError("invalid hotel stay times")
+            if time.astimezone(hotel_zone).utcoffset() != time.utcoffset():
+                raise ValueError("hotel endpoint offset disagrees with verified timezone")
+            times.append(time)
+            dates.append(time.date())
+        if not (times[0] < times[1] if len(times) == 2 else dates[0] < dates[1]):
+            raise ValueError("invalid hotel stay times")
+        stays.append((stay["purpose"], city_key(stay["city"]), *dates, hotel_zone))
     decisions = {}
     for decision in objects(data.get("confirmed", [])):
         key = (decision["vin_suffix"], decision["drive_id"])
