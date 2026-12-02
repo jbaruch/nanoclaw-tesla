@@ -839,13 +839,14 @@ def test_hotel_only_stay_uses_exact_city_and_local_endpoint_date(tmp_path):
     assert {call["method"] for call in transport.calls} == {"GET"}
 
 
-def test_louisville_hotel_dates_use_each_endpoint_offset_in_chicago_report(tmp_path):
+@pytest.mark.parametrize("date_only", [False, True])
+def test_louisville_hotel_dates_use_verified_zone_in_chicago_report(tmp_path, date_only):
     stay = dict(
         hotel_stay(),
         city="Louisville",
         timezone="America/Kentucky/Louisville",
-        check_in="2025-11-01T15:00:00-04:00",
-        check_out="2025-11-03T11:00:00-05:00",
+        check_in="2025-11-01" if date_only else "2025-11-01T15:00:00-04:00",
+        check_out="2025-11-03" if date_only else "2025-11-03T11:00:00-05:00",
     )
     data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[stay])
     arrive = drive(
@@ -1037,7 +1038,15 @@ def test_same_day_hotel_accepts_ordered_local_instants(tmp_path):
 
 @pytest.mark.parametrize(
     "change",
-    ["not array", "extra field", "blank city", "bad date", "date only", "no offset", "reversed"],
+    [
+        "not array",
+        "extra field",
+        "blank city",
+        "bad date",
+        "reversed dates",
+        "no offset",
+        "reversed",
+    ],
 )
 def test_invalid_hotel_stays_fail_before_vehicle_reads(tmp_path, change):
     stay = hotel_stay()
@@ -1050,8 +1059,8 @@ def test_invalid_hotel_stays_fail_before_vehicle_reads(tmp_path, change):
         stay["city"] = " "
     elif change == "bad date":
         stay["check_in"] = "2025-11-32T15:00:00-06:00"
-    elif change == "date only":
-        stay["check_in"] = "2025-11-10"
+    elif change == "reversed dates":
+        stay.update(check_in="2025-11-13", check_out="2025-11-12")
     elif change == "no offset":
         stay["check_out"] = "2025-11-12T11:00:00"
     else:
