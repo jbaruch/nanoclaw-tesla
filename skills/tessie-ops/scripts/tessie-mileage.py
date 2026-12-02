@@ -2,8 +2,9 @@
 """Build an owner-only monthly work-mileage CSV from cached Tessie drives.
 
 Usage: tessie-mileage.py INPUT_JSON --include-location
-INPUT_JSON contains month (YYYY-MM), timezone (IANA), airport_locations (exact
-Tessie location label -> IATA code), bookings, and tripit (TripIt JSON response).
+INPUT_JSON contains month (YYYY-MM), timezone (IANA), airport_centers (IATA code
+-> {latitude, longitude} verified for this report), bookings, and tripit (TripIt JSON).
+Include a verified center for each airport where a transfer is to be matched.
 After the monthly batch, optional confirmed is [{vin_suffix, drive_id, purpose}]
 copied ONLY from explicit owner business decisions in this task. These decisions
 may include ambiguous rows in the CSV; the file grants no tag-write authority.
@@ -19,14 +20,17 @@ start_airport_code, end_airport_code, marketing_airline_code, marketing_flight_n
 Use the complete verified itinerary, including flights outside the report month. Only exact
 booking date/airports/flight matches bound the trip. An unmatched booking flight
 fails the report as mileage_source_gap (exit 1), never a partial CSV.
-Airport legs must end within six hours before departure or start within six
-hours after arrival, at the exact mapped airport. Multiple candidates for a
-flight leg, conflicting trips, unknown locations and existing non-Business
-tags require confirmation. Drives between flights of a closed round trip enter
-the batch: timing alone cannot prove that a drive was within the owner's trip
-rather than someone else's personal use of a vehicle left at home. Confirmed
-trip drives are work under the work-trip policy. Other drives are omitted.
-No natural-language location matching.
+Optional actual_times uses the same exact scheduled flight key as bookings, plus
+verified departed_at and/or arrived_at (ISO 8601 timestamps with UTC offsets).
+For either event use actual time if supplied, otherwise its scheduled time.
+A drop-off ends zero to six hours before departure and a pickup starts zero to
+six hours after arrival. The relevant GPS endpoint must be within 2 km of the
+verified airport center. A transfer needs positive evidence that the drive
+crosses the airport boundary. Internal moves are omitted. Competing routes,
+overlapping or incomplete GPS on otherwise plausible routes, and non-Business
+tags require confirmation. Timing alone never adds drives to the batch. Exact
+owner-confirmed drives during a closed trip can still be included in the CSV.
+Location labels are for display only. Coordinates are not returned.
 
 Reads all eligible vehicles via the existing host broker. Tessie defaults to
 miles; odometer_distance is used without conversion. Local drive start dates
@@ -72,6 +76,10 @@ from tessie_cli import Runtime, guarded
 from tessie_core import EXIT_DENIED, TessieError, emit
 from tessie_policy import ROLE_OWNER, eligible_entries, select_vehicle
 
+FLIGHT_FIELDS = ("date", "from", "to", "airline", "number")
+# The 2 km radius as a haversine, using 6371 km for Earth's mean radius.
+AIRPORT_HAVERSINE_LIMIT = math.sin(1 / 6371) ** 2
+
 
 def objects(value: Any) -> list[dict[str, Any]]:
     rows = value if isinstance(value, list) else [value]
@@ -94,7 +102,10 @@ def flight_key(segment: dict[str, Any]) -> tuple[str | None, ...]:
 def flight_time(value: dict[str, str]) -> datetime:
     # TripIt may send a one-digit hour offset such as -8:00; fromisoformat needs -08:00.
     offset = re.sub(r"^([+-])(\d):", r"\g<1>0\2:", value["utc_offset"])
-    return datetime.fromisoformat(value["date"] + "T" + value["time"] + offset)
+    time = datetime.fromisoformat(value["date"] + "T" + value["time"] + offset)
+    if time.utcoffset() is None:
+        raise ValueError("missing scheduled flight offset")
+    return time
 
 
 def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
@@ -112,13 +123,13 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
             raise ValueError("missing booked flights")
         keys = []
         for flight in flights:
-            key = tuple(flight[field] for field in ("date", "from", "to", "airline", "number"))
+            key = tuple(flight[field] for field in FLIGHT_FIELDS)
             if not all(isinstance(part, str) and part for part in key):
                 raise ValueError("invalid booking flight")
             keys.append(key)
         bookings.append((purpose, keys))
     booked_keys = {key for _, keys in bookings for key in keys}
-    listed: dict[tuple[str | None, ...], dict[str, Any]] = {}
+    listed: dict[tuple[str | None, ...], tuple[datetime, datetime]] = {}
     for air in objects(data["tripit"].get("AirObject", [])):
         segments = objects(air["Segment"])
         for segment in segments:
@@ -130,11 +141,8 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
             key = flight_key(segment)
             if key not in booked_keys:
                 continue
-            previous = listed.setdefault(key, segment)
-            if previous is not segment and any(
-                flight_time(previous[field]) != flight_time(segment[field])
-                for field in ("StartDateTime", "EndDateTime")
-            ):
+            times = flight_time(segment["StartDateTime"]), flight_time(segment["EndDateTime"])
+            if listed.setdefault(key, times) != times:
                 raise TessieError(
                     "Verified work flight has conflicting TripIt times. Correct the itinerary "
                     "and re-run; no CSV was produced and no tags were changed.",
@@ -151,27 +159,77 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
             "no CSV was produced and no tags were changed.",
             code="mileage_source_gap",
         )
+    actual = {}
+    for row in objects(data.get("actual_times", [])):
+        key = tuple(row[field] for field in FLIGHT_FIELDS)
+        events = row.keys() - set(FLIGHT_FIELDS)
+        if (
+            not all(isinstance(part, str) for part in key)
+            or key not in listed
+            or key in actual
+            or not events
+            or not events <= {"departed_at", "arrived_at"}
+        ):
+            raise ValueError("invalid actual flight evidence")
+        departure, arrival = (
+            datetime.fromisoformat(row[field]) if field in row else scheduled
+            for field, scheduled in zip(("departed_at", "arrived_at"), listed[key], strict=True)
+        )
+        if departure.utcoffset() is None or arrival.utcoffset() is None or arrival <= departure:
+            raise ValueError("invalid actual flight times")
+        actual[key] = departure, arrival
+
+    effective = listed | actual
     trips = []
     for purpose, keys in bookings:
-        segments = [listed[key] for key in keys]
-        segments.sort(key=lambda s: flight_time(s["StartDateTime"]))
-        first, last = segments[0], segments[-1]
-        departure = flight_time(first["StartDateTime"])
-        arrival = flight_time(last["EndDateTime"])
+        ordered = sorted(keys, key=lambda key: listed[key][0])
+        first, last = ordered[0], ordered[-1]
+        departure, arrival = effective[first][0], effective[last][1]
         if arrival <= departure:
             raise ValueError("invalid trip times")
+        if any(key in actual for key in ordered) and any(
+            effective[previous][1] > effective[following][0]
+            for previous, following in zip(ordered, ordered[1:], strict=False)
+        ):
+            raise ValueError("overlapping flight times")
         trips.append(
             {
                 "purpose": purpose,
                 "departure": departure,
                 "arrival": arrival,
-                "origin": first["start_airport_code"],
-                "destination": last["end_airport_code"],
-                "closed": len(segments) > 1
-                and first["start_airport_code"] == last["end_airport_code"],
+                "origin": first[1],
+                "destination": last[2],
+                "closed": len(keys) > 1 and first[1] == last[2],
             }
         )
     return trips
+
+
+def coordinates(latitude: Any, longitude: Any) -> tuple[float, float] | None:
+    if (
+        type(latitude) in (int, float)
+        and type(longitude) in (int, float)
+        and -90 <= latitude <= 90
+        and -180 <= longitude <= 180
+    ):
+        return math.radians(latitude), math.radians(longitude)
+    return None
+
+
+def nearby_airports(
+    drive: dict[str, Any], endpoint: str, centers: dict[str, tuple[float, float]]
+) -> set[str] | None:
+    point = coordinates(drive.get(f"{endpoint}_latitude"), drive.get(f"{endpoint}_longitude"))
+    if point is None:
+        return None
+    lat, lon = point
+    return {
+        code
+        for code, (center_lat, center_lon) in centers.items()
+        if math.sin((lat - center_lat) / 2) ** 2
+        + math.cos(lat) * math.cos(center_lat) * math.sin((lon - center_lon) / 2) ** 2
+        <= AIRPORT_HAVERSINE_LIMIT
+    }
 
 
 def spreadsheet_text(value: str) -> str:
@@ -186,13 +244,27 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
     zone = ZoneInfo(data["timezone"])
     start = datetime.strptime(data["month"], "%Y-%m").replace(tzinfo=zone)
     end = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
-    airports = data["airport_locations"]
-    if not isinstance(airports, dict) or not all(
-        isinstance(label, str) and isinstance(code, str) and re.fullmatch(r"[A-Z]{3}", code)
-        for label, code in airports.items()
-    ):
-        raise ValueError("invalid airport locations")
+    centers = {}
+    if not isinstance(data["airport_centers"], dict):
+        raise ValueError("invalid airport centers")
+    for code, center in data["airport_centers"].items():
+        if not re.fullmatch(r"[A-Z]{3}", code) or not isinstance(center, dict):
+            raise ValueError("invalid airport center")
+        point = coordinates(center.get("latitude"), center.get("longitude"))
+        if point is None:
+            raise ValueError("invalid airport center")
+        centers[code] = point
     contexts = work_trips(data)
+    decisions = {}
+    for decision in objects(data.get("confirmed", [])):
+        key = (decision["vin_suffix"], decision["drive_id"])
+        if (
+            key in decisions
+            or not isinstance(decision["purpose"], str)
+            or not decision["purpose"].strip()
+        ):
+            raise ValueError("invalid confirmation")
+        decisions[key] = decision["purpose"]
     inventory = fetch_inventory(rt.client)
     candidates = []
     seen = {}
@@ -252,23 +324,32 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
             tag = drive.get("tag")
             if tag is not None and not isinstance(tag, str):
                 raise ValueError("invalid drive tag")
-            matches, possible = [], []
+            start_airports = nearby_airports(drive, "starting", centers)
+            end_airports = nearby_airports(drive, "ending", centers)
+            matches = {}
+            confirmed_in_trip = False
             for index, context in enumerate(contexts):
                 outbound = timedelta(0) <= context["departure"] - finish <= timedelta(hours=6)
                 inbound = timedelta(0) <= begin - context["arrival"] <= timedelta(hours=6)
-                within = (
-                    context["closed"]
+                for direction, in_window, airport, at, other in (
+                    ("departure", outbound, context["origin"], end_airports, start_airports),
+                    ("return", inbound, context["destination"], start_airports, end_airports),
+                ):
+                    if not in_window or at is None or airport not in at or at == other == {airport}:
+                        continue
+                    matches[index, direction] = (
+                        at == {airport}
+                        and other is not None
+                        and len(other) <= 1
+                        and airport not in other
+                    )
+                if (
+                    (vehicle.vin_suffix, drive_id) in decisions
+                    and context["closed"]
                     and context["departure"] <= begin < finish <= context["arrival"]
-                )
-                if outbound or inbound or within:
-                    possible.append(context["purpose"])
-                if outbound and airports.get(destination) == context["origin"]:
-                    matches.append((index, "departure"))
-                elif inbound and airports.get(origin) == context["destination"]:
-                    matches.append((index, "return"))
-                elif within:
-                    matches.append((index, "within"))
-            if not possible:
+                ):
+                    confirmed_in_trip = True
+            if not matches and not confirmed_in_trip:
                 continue
             row = {
                 "vehicle": {"alias": vehicle.alias, "vin_suffix": vehicle.vin_suffix},
@@ -277,32 +358,23 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
                 "from": origin,
                 "to": destination,
                 "miles": round(miles, 2),
-                "purpose": " / ".join(sorted(set(possible))),
+                "purpose": " / ".join(sorted({contexts[index]["purpose"] for index, _ in matches})),
             }
             reason = None
-            if len(matches) != 1:
-                reason = "uncertain trip or location match"
-            elif matches[0][1] == "within":
-                reason = "drive during trip needs location confirmation"
+            if len(matches) > 1:
+                reason = "multiple work legs match the drive"
+            elif matches and not all(matches.values()):
+                reason = "uncertain airport route"
             elif tag and tag != "Business":
                 reason = "existing tag requires confirmation"
             candidates.append((row, matches, reason))
-    decisions = {}
-    for decision in objects(data.get("confirmed", [])):
-        key = (decision["vin_suffix"], decision["drive_id"])
-        if (
-            key in decisions
-            or not isinstance(decision["purpose"], str)
-            or not decision["purpose"].strip()
-        ):
-            raise ValueError("invalid confirmation")
-        decisions[key] = decision["purpose"]
     business, ambiguous = [], []
     for row, matches, reason in candidates:
         if data["month"] != row["date"][:7]:
             continue
-        if len(matches) == 1 and matches[0][1] != "within":
-            if sum(matches[0] in other for _, other, _ in candidates) > 1:
+        if len(matches) == 1:
+            leg = next(iter(matches))
+            if sum(leg in other for _, other, _ in candidates) > 1:
                 reason = "multiple drives for the same work leg"
         decision = decisions.pop((row["vehicle"]["vin_suffix"], row["drive_id"]), None)
         if decision is not None:
@@ -311,7 +383,6 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
         elif reason:
             ambiguous.append({**row, "reason": reason})
         else:
-            row["purpose"] = contexts[matches[0][0]]["purpose"]
             business.append(row)
     if decisions:
         raise ValueError("confirmation does not identify a report candidate")

@@ -28,6 +28,9 @@ from support import (
 
 mileage = load_script("tessie-ops", "tessie-mileage")
 
+# Deliberately unrelated to the real places named by the display labels.
+AIRPORT_LAT, AIRPORT_LON = 10.0, 20.0
+
 
 def epoch(value):
     return int(datetime.fromisoformat(value).timestamp())
@@ -48,7 +51,7 @@ def sources():
     return {
         "month": "2025-11",
         "timezone": "America/Chicago",
-        "airport_locations": {"Nashville International Airport": "BNA"},
+        "airport_centers": {"BNA": {"latitude": AIRPORT_LAT, "longitude": AIRPORT_LON}},
         "bookings": [
             {
                 "purpose": 'Work, "Conference"',
@@ -111,10 +114,12 @@ def drive(drive_id, begin, end, origin, destination, miles=12.345, tag=None):
         "ended_at": epoch(end),
         "starting_location": origin,
         "ending_location": destination,
-        "starting_latitude": 36.1,
-        "starting_longitude": -86.7,
-        "ending_latitude": 36.2,
-        "ending_longitude": -86.8,
+        "starting_latitude": AIRPORT_LAT if origin == "Nashville International Airport" else 10.2,
+        "starting_longitude": AIRPORT_LON,
+        "ending_latitude": AIRPORT_LAT
+        if destination == "Nashville International Airport"
+        else 10.2,
+        "ending_longitude": AIRPORT_LON,
         "odometer_distance": miles,
         "tag": tag,
     }
@@ -264,15 +269,16 @@ def test_malformed_drive_tag_fails_without_partial_csv_or_writes(tmp_path, tag):
 def test_personal_and_uncertain_drives_wait_for_one_batch(tmp_path):
     rows = round_trip()
     rows[0]["tag"] = "Personal"
-    rows[1]["starting_location"] = "Unresolved airport address"
+    del rows[1]["ending_latitude"]
     within = drive(
         10003, "2025-11-03T09:00:00-06:00", "2025-11-03T09:30:00-06:00", "Hotel", "Conference"
     )
     code, result, _, transport = execute(tmp_path, sources(), rows, second=[within])
     assert code == 0 and result is not None
     assert result["business"] == []
-    assert [r["drive_id"] for r in result["ambiguous"]] == [10001, 10003, 10002]
+    assert [r["drive_id"] for r in result["ambiguous"]] == [10001, 10002]
     assert "existing tag" in result["ambiguous"][0]["reason"]
+    assert "uncertain airport route" in result["ambiguous"][1]["reason"]
     assert len(list(csv.reader(io.StringIO(result["csv"])))) == 1
     assert all(call["method"] == "GET" for call in transport.calls)
 
@@ -293,11 +299,253 @@ def test_explicit_batch_decision_includes_personal_row_without_writing_tag(tmp_p
 
 def test_competing_airport_drives_across_vehicles_are_ambiguous(tmp_path):
     rows = round_trip()
-    code, result, _, _ = execute(tmp_path, sources(), rows, second=[dict(rows[0], id=20001)])
+    competitor = dict(
+        rows[0],
+        id=20001,
+        starting_latitude=10.0184,
+        ending_latitude=10.0179,
+        odometer_distance=0.07,
+    )
+    code, result, _, transport = execute(tmp_path, sources(), rows, second=[competitor])
     assert code == 0 and result is not None
     assert [r["drive_id"] for r in result["business"]] == [10002]
-    assert len(result["ambiguous"]) == 2
+    assert sorted(r["drive_id"] for r in result["ambiguous"]) == [10001, 20001]
     assert all("multiple drives" in r["reason"] for r in result["ambiguous"])
+    assert all(call["method"] == "GET" for call in transport.calls)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "control",
+        "alternate label",
+        "late departure",
+        "parking move",
+        "return from parking",
+        "second car",
+    ],
+)
+def test_synthetic_airport_transfer_replay(tmp_path, case):
+    data, (drop_off, pickup) = sources(), round_trip()
+    drives, second = [drop_off, pickup], []
+    if case == "alternate label":
+        drop_off.update(ending_location="Alternate terminal fixture", ending_latitude=10.015)
+    elif case == "late departure":
+        drop_off.update(
+            started_at=epoch("2025-11-01T10:10:00-05:00"),
+            ended_at=epoch("2025-11-01T10:40:00-05:00"),
+        )
+        data["actual_times"] = [
+            dict(data["bookings"][0]["flights"][0], departed_at="2025-11-01T15:50:00+00:00")
+        ]
+    elif case == "parking move":
+        drives.append(
+            dict(
+                drop_off,
+                id=99901,
+                started_at=epoch("2025-11-01T08:32:00-05:00"),
+                ended_at=epoch("2025-11-01T08:33:00-05:00"),
+                starting_location=drop_off["ending_location"],
+                starting_latitude=AIRPORT_LAT,
+                ending_location="Alternate parking fixture",
+                ending_latitude=10.0001,
+                odometer_distance=0.01,
+            )
+        )
+    elif case == "return from parking":
+        drives.append(
+            dict(
+                pickup,
+                id=99903,
+                started_at=epoch("2025-11-05T18:55:00-06:00"),
+                ended_at=epoch("2025-11-05T18:56:00-06:00"),
+                ending_location="Alternate parking fixture",
+                ending_latitude=10.001,
+                odometer_distance=0.07,
+            )
+        )
+        pickup.update(starting_location="Alternate parking fixture", starting_latitude=10.001)
+    elif case == "second car":
+        second.append(
+            drive(
+                99902,
+                "2025-11-03T12:00:00-06:00",
+                "2025-11-03T12:20:00-06:00",
+                "Fixture local origin",
+                "Fixture local destination",
+                6,
+            )
+        )
+    code, result, err, transport = execute(tmp_path, data, drives, second=second)
+    assert code == 0 and not err and result is not None
+    assert [row["drive_id"] for row in result["business"]] == [10001, 10002]
+    assert result["ambiguous"] == []
+    assert len(list(csv.reader(io.StringIO(result["csv"])))) == 3
+    assert {call["method"] for call in transport.calls} == {"GET"}
+    assert "latitude" not in json.dumps(result) and "longitude" not in json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    "evidence,business,review",
+    [
+        ("near radius", [10001, 10002], []),
+        ("outside radius", [10002], []),
+        ("missing center", [], []),
+        ("unknown airport endpoint", [10002], []),
+        ("invalid opposite endpoint", [10002], [10001]),
+        ("overlapping airport endpoint", [], [10001, 10002]),
+        ("overlapping opposite endpoint", [10002], [10001]),
+    ],
+)
+def test_airport_gps_evidence_is_not_inferred_from_labels(tmp_path, evidence, business, review):
+    data, rows = sources(), round_trip()
+    centers = data["airport_centers"]
+    if evidence == "near radius":
+        rows[0]["ending_latitude"] += 0.0179
+    elif evidence == "outside radius":
+        rows[0]["ending_latitude"] += 0.0181
+    elif evidence == "missing center":
+        centers.clear()
+    elif evidence == "unknown airport endpoint":
+        del rows[0]["ending_longitude"]
+    elif evidence == "invalid opposite endpoint":
+        rows[0]["starting_latitude"] = True
+    elif evidence == "overlapping airport endpoint":
+        centers["SEA"] = dict(centers["BNA"], longitude=20.005)
+    else:
+        centers["SEA"] = centers["LAX"] = {"latitude": 10.205, "longitude": AIRPORT_LON}
+        rows[1]["ending_latitude"] = 10.5
+    code, result, err, transport = execute(tmp_path, data, rows)
+    assert code == 0 and not err and result is not None
+    assert [row["drive_id"] for row in result["business"]] == business
+    assert [row["drive_id"] for row in result["ambiguous"]] == review
+    assert all(row["reason"] == "uncertain airport route" for row in result["ambiguous"])
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
+def test_unresolved_route_competes_and_can_be_confirmed_by_exact_id(tmp_path):
+    data, rows = sources(), round_trip()
+    competitor = dict(rows[0], id=20001, starting_longitude=None)
+    data["confirmed"] = [
+        {"vin_suffix": BRADBURY[-4:], "drive_id": 20001, "purpose": "Owner verified drop-off"}
+    ]
+    code, result, err, transport = execute(tmp_path, data, rows, second=[competitor])
+    assert code == 0 and not err and result is not None
+    assert [row["drive_id"] for row in result["business"]] == [20001, 10002]
+    assert result["business"][0]["purpose"] == "Owner verified drop-off"
+    assert [row["drive_id"] for row in result["ambiguous"]] == [10001]
+    assert result["ambiguous"][0]["reason"] == "multiple drives for the same work leg"
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
+def test_drive_with_route_evidence_for_two_work_bookings_needs_confirmation(tmp_path):
+    data, rows = sources(), round_trip()
+    booking = data["bookings"][0]
+    data["bookings"].append(
+        {"purpose": "Other verified booking", "flights": booking["flights"][:1]}
+    )
+    code, result, err, transport = execute(tmp_path, data, rows)
+    assert code == 0 and not err and result is not None
+    assert [row["drive_id"] for row in result["business"]] == [10002]
+    assert [row["drive_id"] for row in result["ambiguous"]] == [10001]
+    assert result["ambiguous"][0]["reason"] == "multiple work legs match the drive"
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
+@pytest.mark.parametrize("direction", ["departure", "arrival"])
+@pytest.mark.parametrize("delta,matches", [(-1, False), (0, True), (21600, True), (21601, False)])
+def test_verified_actual_departure_and_arrival_use_only_their_six_hour_windows(
+    tmp_path, direction, delta, matches
+):
+    data, rows = sources(), round_trip()
+    departure = direction == "departure"
+    leg = 0 if departure else 1
+    field = "departed_at" if departure else "arrived_at"
+    actual = "2025-11-01T17:00:00+00:00" if departure else "2025-11-06T04:00:00+00:00"
+    data["actual_times"] = [dict(data["bookings"][0]["flights"][leg], **{field: actual})]
+    boundary = epoch(actual)
+    if departure:
+        rows[0].update(started_at=boundary - delta - 900, ended_at=boundary - delta)
+    else:
+        rows[1].update(started_at=boundary + delta, ended_at=boundary + delta + 900)
+    code, result, err, transport = execute(tmp_path, data, rows)
+    assert code == 0 and not err and result is not None
+    expected = [10001, 10002] if matches else [10002 if departure else 10001]
+    assert [row["drive_id"] for row in result["business"]] == expected
+    assert result["ambiguous"] == []
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
+def test_scheduled_fallback_does_not_admit_a_late_departure(tmp_path):
+    rows = round_trip()
+    rows[0].update(
+        started_at=epoch("2025-11-01T10:10:00-05:00"), ended_at=epoch("2025-11-01T10:40:00-05:00")
+    )
+    code, result, err, transport = execute(tmp_path, sources(), rows)
+    assert code == 0 and not err and result is not None
+    assert [row["drive_id"] for row in result["business"]] == [10002]
+    assert result["ambiguous"] == []
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
+def test_actual_arrival_extends_history_but_drive_start_still_selects_month(tmp_path):
+    data, rows = sources(), round_trip()
+    booked_return = data["bookings"][0]["flights"][1]
+    booked_return["date"] = "2025-11-30"
+    itinerary = data["tripit"]["AirObject"][0]["Segment"][1]
+    itinerary["StartDateTime"]["date"] = itinerary["EndDateTime"]["date"] = booked_return["date"]
+    data["actual_times"] = [dict(booked_return, arrived_at="2025-12-01T05:00:00-06:00")]
+    rows[1].update(
+        started_at=epoch("2025-12-01T10:00:00-06:00"), ended_at=epoch("2025-12-01T10:30:00-06:00")
+    )
+    code, result, err, transport = execute(tmp_path, data, rows)
+    assert code == 0 and not err and result is not None
+    assert [row["drive_id"] for row in result["business"]] == [10001]
+    assert result["ambiguous"] == []
+    assert {call["method"] for call in transport.calls} == {"GET"}
+    assert {
+        int(call["query"]["to"]) for call in transport.calls if call["path"].endswith("/drives")
+    } == {epoch("2025-12-01T11:00:00-06:00")}
+
+    data["month"] = "2025-12"
+    code, result, err, transport = execute(tmp_path, data, rows)
+    assert code == 0 and not err and result is not None
+    assert [(row["drive_id"], row["date"]) for row in result["business"]] == [(10002, "2025-12-01")]
+    assert result["ambiguous"] == []
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
+@pytest.mark.parametrize(
+    "invalid", ["offset", "unknown flight", "duplicate", "reversed", "overlap", "empty"]
+)
+def test_invalid_actual_time_evidence_fails_before_vehicle_reads(tmp_path, invalid):
+    data = sources()
+    flight = data["bookings"][0]["flights"][0]
+    actual = dict(flight, departed_at="2025-11-01T11:00:00-05:00")
+    data["actual_times"] = [actual]
+    if invalid == "offset":
+        actual["departed_at"] = "2025-11-01T11:00:00"
+    elif invalid == "unknown flight":
+        actual["number"] = "999"
+    elif invalid == "duplicate":
+        data["actual_times"].append(dict(actual, departed_at="2025-11-01T12:00:00-05:00"))
+    elif invalid == "reversed":
+        actual["departed_at"] = "2025-11-01T15:00:00-05:00"
+    elif invalid == "overlap":
+        actual["arrived_at"] = "2025-11-05T17:00:00-06:00"
+    else:
+        del actual["departed_at"]
+    code, result, err, transport = execute(tmp_path, data, round_trip())
+    assert code == 1 and result is None and "Check INPUT_JSON" in err
+    assert transport.calls == []
+
+
+def test_invalid_center_fails_before_vehicle_reads(tmp_path):
+    data = sources()
+    data["airport_centers"]["BNA"]["latitude"] = 91
+    code, result, err, transport = execute(tmp_path, data, round_trip())
+    assert code == 1 and result is None and "Check INPUT_JSON" in err
+    assert transport.calls == []
 
 
 @pytest.mark.parametrize("month,expected", [("2025-10", 10001), ("2025-11", 10002)])
@@ -589,6 +837,7 @@ def test_report_ids_feed_existing_tag_flow_and_csv_survives_tag_failure(
     assert code == 0 and result is not None
     original_csv = result["csv"]
     assert [r["drive_id"] for r in result["business"]] == [expected_id]
+    assert {call["method"] for call in transport.calls} == {"GET"}
     transport.routes[("POST", f"/{RUSTLER}/drives/set_tag")] = json_response(
         {"result": accepted}, provider_status
     )
