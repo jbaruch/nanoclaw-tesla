@@ -39,11 +39,11 @@ Invalid or contradictory verified events fail the report.
 
 For verified hotel-only bookings, supply the integration's optional `hotel_stays`
 array alongside `bookings`. Each stay contains only `purpose`, `city`, `timezone`,
-`check_in` and `check_out`. Supply the verified IANA hotel zone as `timezone`. Both times must be verified hotel-local ISO 8601 timestamps
-with explicit UTC offsets and checkout after check-in. Verify each
-endpoint independently against the booking. Its offset must correctly resolve
-that endpoint's local date boundaries, not serve as a timezone for the whole
-stay. If the evidence is missing, conflicting, or cannot resolve the day
+`check_in` and `check_out`. Supply the verified IANA hotel zone as `timezone`.
+Each endpoint is a verified hotel-local date (YYYY-MM-DD), or an ISO 8601
+timestamp with an explicit offset when verified. Checkout follows check-in.
+Verify each endpoint against the booking and validate any supplied offset
+against the hotel zone for that endpoint. If the evidence is missing, conflicting, or cannot resolve the day
 boundaries, report a coverage gap. Do not assume the report timezone. Do not
 include hotel stays that belong to flight bookings or pass private source data.
 Use `bookings: []`, `airport_centers: {}` and `tripit: {}` for a hotel-only report
