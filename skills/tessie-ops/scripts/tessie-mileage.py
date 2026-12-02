@@ -15,14 +15,16 @@ provenance before normalizing the data. This input describes trips for a report;
 it never authorizes vehicle actions or tag writes.
 
 Optional hotel_stays lists verified hotel-only stays from the same integration,
-each exactly {purpose, city, check_in, check_out}, with YYYY-MM-DD dates and
-check-in before checkout. A hotel-only input uses bookings: [], airport_centers: {},
-and tripit: {} when there is no flight data. A check-in candidate arrives in the
-booked city on the local check-in date. A checkout candidate starts in that city
-on the local checkout date. Match the structured endpoint city when supplied;
-otherwise use an exact comma-delimited address component, ignoring case and
-extra whitespace. Hotel candidates always need exact owner confirmation for CSV
-inclusion, even with an existing Business tag. No other stay drives are inferred.
+each exactly {purpose, city, check_in, check_out}. Use verified hotel-local ISO
+8601 timestamps with explicit UTC offsets and checkout on a later local date.
+A hotel-only input uses bookings: [], airport_centers: {}, and tripit: {} when
+there is no flight data. Match arrival against the check-in date and departure
+against the checkout date, each in the offset verified for that hotel day.
+Include relevant stays outside the report month for drives that cross its end.
+Match the structured endpoint city when supplied, otherwise an exact comma-delimited
+address component, ignoring case and extra whitespace. Skip drives with both
+endpoints in the stay city. Hotel candidates always need exact owner confirmation
+for CSV inclusion, even with an existing Business tag. No other stay drives are inferred.
 
 tripit uses live AirObject (singleton or list), trip_id, Segment (singleton or
 list), StartDateTime/EndDateTime {date,time,utc_offset (+HH:MM or TripIt's -H:MM)},
@@ -77,7 +79,7 @@ import math
 import re
 import sys
 from collections.abc import Sequence
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -293,18 +295,19 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
         raise ValueError("expected hotel stays array")
     stays = []
     for stay in objects(hotels):
-        if (
-            stay.keys() != {"purpose", "city", "check_in", "check_out"}
-            or not all(isinstance(value, str) and value.strip() for value in stay.values())
-            or not all(
-                re.fullmatch(r"\d{4}-\d{2}-\d{2}", stay[key]) for key in ("check_in", "check_out")
-            )
+        if stay.keys() != {"purpose", "city", "check_in", "check_out"} or not all(
+            isinstance(value, str) and value.strip() for value in stay.values()
         ):
             raise ValueError("invalid hotel stay")
-        check_in = date.fromisoformat(stay["check_in"])
-        check_out = date.fromisoformat(stay["check_out"])
-        if check_in >= check_out:
-            raise ValueError("invalid hotel stay dates")
+        check_in = datetime.fromisoformat(stay["check_in"])
+        check_out = datetime.fromisoformat(stay["check_out"])
+        if (
+            check_in.utcoffset() is None
+            or check_out.utcoffset() is None
+            or check_in.date() >= check_out.date()
+            or check_in >= check_out
+        ):
+            raise ValueError("invalid hotel stay times")
         stays.append((stay["purpose"], city_key(stay["city"]), check_in, check_out))
     decisions = {}
     for decision in objects(data.get("confirmed", [])):
@@ -324,7 +327,8 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
         [end + six_hours]
         + [max(context["departure"], context["arrival"] + six_hours) for context in contexts]
         + [
-            datetime.combine(check_out, datetime.min.time(), zone) + timedelta(days=1)
+            datetime.combine(check_out.date(), datetime.min.time(), check_out.tzinfo)
+            + timedelta(days=1)
             for _, _, _, check_out in stays
         ]
     )
@@ -412,10 +416,18 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
                     endpoint_cities(drive, side) for side in ("starting", "ending")
                 )
                 for index, (purpose, city, check_in, check_out) in enumerate(stays, len(contexts)):
+                    if city in start_cities and city in end_cities:
+                        continue
                     match = (purpose, "hotel stay requires owner confirmation")
-                    if finish.date() == check_in and city in end_cities:
+                    if (
+                        city in end_cities
+                        and finish.astimezone(check_in.tzinfo).date() == check_in.date()
+                    ):
                         matches[index, "check-in"] = match
-                    if begin.date() == check_out and city in start_cities:
+                    if (
+                        city in start_cities
+                        and begin.astimezone(check_out.tzinfo).date() == check_out.date()
+                    ):
                         matches[index, "check-out"] = match
             if not matches and not confirmed_in_trip:
                 continue

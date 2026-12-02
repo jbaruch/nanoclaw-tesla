@@ -51,16 +51,23 @@ through those windows to check competitors before selecting the month's rows.
 
 For verified hotel-only bookings, supply the integration's optional `hotel_stays`
 array alongside `bookings`. Each stay contains only `purpose`, `city`, `check_in`
-and `check_out`, with `YYYY-MM-DD` dates and checkout after check-in. Do not
+and `check_out`. Both times must be verified hotel-local ISO 8601 timestamps
+with explicit UTC offsets and checkout on a later local date. Verify each
+endpoint independently against the booking. Its offset must correctly resolve
+that endpoint's local date boundaries, not serve as a timezone for the whole
+stay. If the evidence is missing, conflicting, or cannot resolve the day
+boundaries, report a coverage gap. Do not assume the report timezone. Do not
 include hotel stays that belong to flight bookings or pass private source data.
 Use `bookings: []`, `airport_centers: {}` and `tripit: {}` for a hotel-only report
 without flight data. The exporter checks the drive destination on the local
 arrival date for check-in and the origin on the local drive start date for checkout.
 It uses a structured city if supplied, otherwise an exact comma-separated
-address component, ignoring case and extra spaces. It still selects CSV rows by
-local drive start month. A calendar-month booking extract can miss a drive that
-starts in that month and arrives for a stay beginning in the next. Drives during
-the stay do not count just because of timing.
+address component, ignoring case and extra spaces. It skips drives with both
+endpoints in the stay city. Include verified next-month stays that can match a
+drive starting in the requested month, including a December 1 check-in reached
+by a November 30 drive. The CSV and review batch still select rows by drive
+start in the report timezone, so that drive belongs only to November. Drives
+during the stay do not count just because of timing.
 Even a single hotel candidate with a `Business` tag enters `ambiguous`, never the
 CSV, until the owner confirms that VIN suffix, drive ID and purpose. A report
 with no matched drives does not prove there was no work travel.
