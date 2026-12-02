@@ -14,7 +14,7 @@
 
 ## 0.5.10 — 2026-11-23
 
-- feat(tesla): log Navan-trip work drives for expenses (#32)
+- feat(tesla): log work-trip drives for expenses (#32)
 
 ## 0.5.9 — 2026-11-18
 
