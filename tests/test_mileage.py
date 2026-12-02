@@ -666,3 +666,24 @@ def test_booking_spanning_schedule_groups_keeps_its_return(tmp_path):
     assert [row["drive_id"] for row in result["business"]] == [10001, 10002]
     assert not result["ambiguous"]
     assert all(c["method"] == "GET" for c in transport.calls)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("conflict", [False, True])
+def test_duplicate_schedule_flight_requires_matching_times(tmp_path, reverse, conflict):
+    data = sources()
+    air = data["tripit"]["AirObject"][0]
+    back = air["Segment"][1]
+    duplicate = {**back, "EndDateTime": dict(back["EndDateTime"])}
+    if conflict:
+        duplicate["EndDateTime"]["time"] = "09:00:00"
+    groups = [air, {**air, "trip_id": "other", "Segment": [duplicate]}]
+    data["tripit"]["AirObject"] = list(reversed(groups)) if reverse else groups
+    code, result, err, transport = execute(tmp_path, data, round_trip())
+    if conflict:
+        assert code == 1 and result is None
+        assert "conflicting TripIt times" in err
+        assert not transport.calls
+    else:
+        assert code == 0 and result is not None and not err
+        assert [row["drive_id"] for row in result["business"]] == [10001, 10002]
