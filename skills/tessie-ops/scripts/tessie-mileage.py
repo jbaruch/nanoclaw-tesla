@@ -4,7 +4,7 @@
 Usage: tessie-mileage.py INPUT_JSON --include-location
 INPUT_JSON contains month (YYYY-MM), timezone (IANA), airport_centers (IATA code
 -> {latitude, longitude} verified for this report), bookings, and tripit (TripIt JSON).
-Include a verified center for each airport where a transfer is to be matched.
+Missing verified centers for matched trip transfer endpoints fail as mileage_source_gap.
 After the monthly batch, optional confirmed is [{vin_suffix, drive_id, purpose}]
 copied ONLY from explicit owner business decisions in this task. These decisions
 may include ambiguous rows in the CSV; the file grants no tag-write authority.
@@ -14,6 +14,16 @@ IATA, to: IATA, airline: IATA, number: string}]. The integration verifies
 provenance before normalizing the data. This input describes trips for a report;
 it never authorizes vehicle actions or tag writes.
 
+Optional hotel_stays lists verified hotel-only stays from the same integration,
+each exactly {purpose, city, check_in, check_out}, with YYYY-MM-DD dates and
+check-in before checkout. A hotel-only input uses bookings: [], airport_centers: {},
+and tripit: {} when there is no flight data. A check-in candidate arrives in the
+booked city on the local check-in date. A checkout candidate starts in that city
+on the local checkout date. Match the structured endpoint city when supplied;
+otherwise use an exact comma-delimited address component, ignoring case and
+extra whitespace. Hotel candidates always need exact owner confirmation for CSV
+inclusion, even with an existing Business tag. No other stay drives are inferred.
+
 tripit uses live AirObject (singleton or list), trip_id, Segment (singleton or
 list), StartDateTime/EndDateTime {date,time,utc_offset (+HH:MM or TripIt's -H:MM)},
 start_airport_code, end_airport_code, marketing_airline_code, marketing_flight_number.
@@ -22,7 +32,8 @@ booking date/airports/flight matches bound the trip. An unmatched booking flight
 fails the report as mileage_source_gap (exit 1), never a partial CSV.
 Optional actual_times uses the same exact scheduled flight key as bookings, plus
 verified departed_at and/or arrived_at (ISO 8601 timestamps with UTC offsets).
-For either event use actual time if supplied, otherwise its scheduled time.
+Use verified times to check actual chronology. Use actual time for each window
+if supplied, otherwise use that event's scheduled time independently.
 A drop-off ends zero to six hours before departure and a pickup starts zero to
 six hours after arrival. The relevant GPS endpoint must be within 2 km of the
 verified airport center. A transfer needs positive evidence that the drive
@@ -35,9 +46,9 @@ Location labels are for display only. Coordinates are not returned.
 Reads all eligible vehicles via the existing host broker. Tessie defaults to
 miles; odometer_distance is used without conversion. Local drive start dates
 select the exported month, after checking competitors across the matched work
-trips. Read history from epoch through six hours after the later of month end
-or the last trip's arrival: an outbound competitor may start arbitrarily
-early and still end inside a departure window. Each read limits results to 100
+trips. Read history from epoch through the report and transfer windows, including
+the full local checkout day of supplied stays. An outbound competitor may start
+arbitrarily early and still end inside a departure window. Each read limits results to 100
 for the host's 1 MiB response cap; full windows are subdivided until complete.
 An indivisible full window fails closed. Duplicate drive IDs count once; conflicting
 duplicates or malformed provider rows fail the whole report, never partial CSV.
@@ -66,7 +77,7 @@ import math
 import re
 import sys
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -171,32 +182,34 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
             or not events <= {"departed_at", "arrived_at"}
         ):
             raise ValueError("invalid actual flight evidence")
-        departure, arrival = (
-            datetime.fromisoformat(row[field]) if field in row else scheduled
-            for field, scheduled in zip(("departed_at", "arrived_at"), listed[key], strict=True)
-        )
-        if departure.utcoffset() is None or arrival.utcoffset() is None or arrival <= departure:
+        times = {field: datetime.fromisoformat(row[field]) for field in events}
+        if any(time.utcoffset() is None for time in times.values()) or (
+            len(times) == 2 and times["arrived_at"] <= times["departed_at"]
+        ):
             raise ValueError("invalid actual flight times")
-        actual[key] = departure, arrival
+        actual[key] = times
 
-    effective = listed | actual
     trips = []
     for purpose, keys in bookings:
         ordered = sorted(keys, key=lambda key: listed[key][0])
         first, last = ordered[0], ordered[-1]
-        departure, arrival = effective[first][0], effective[last][1]
-        if arrival <= departure:
+        if listed[last][1] <= listed[first][0]:
             raise ValueError("invalid trip times")
-        if any(key in actual for key in ordered) and any(
-            effective[previous][1] > effective[following][0]
-            for previous, following in zip(ordered, ordered[1:], strict=False)
-        ):
-            raise ValueError("overlapping flight times")
+        # A scheduled fallback defines its own window, not a constraint on actual events.
+        verified = [
+            actual[key][event]
+            for key in ordered
+            if key in actual
+            for event in ("departed_at", "arrived_at")
+            if event in actual[key]
+        ]
+        if verified != sorted(verified):
+            raise ValueError("out-of-order actual flight times")
         trips.append(
             {
                 "purpose": purpose,
-                "departure": departure,
-                "arrival": arrival,
+                "departure": actual.get(first, {}).get("departed_at", listed[first][0]),
+                "arrival": actual.get(last, {}).get("arrived_at", listed[last][1]),
                 "origin": first[1],
                 "destination": last[2],
                 "closed": len(keys) > 1 and first[1] == last[2],
@@ -236,6 +249,17 @@ def spreadsheet_text(value: str) -> str:
     return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
 
 
+def city_key(value: str) -> str:
+    return " ".join(value.split()).casefold()
+
+
+def endpoint_cities(drive: dict[str, Any], endpoint: str) -> set[str]:
+    city = drive.get(f"{endpoint}_city")
+    if city is not None:
+        return {city_key(city)} if isinstance(city, str) else set()
+    return {city_key(part) for part in drive[f"{endpoint}_location"].split(",")}
+
+
 def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
     if not isinstance(data, dict) or not isinstance(data.get("tripit"), dict):
         raise ValueError("invalid report input")
@@ -255,29 +279,61 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
             raise ValueError("invalid airport center")
         centers[code] = point
     contexts = work_trips(data)
+    missing = {context[field] for context in contexts for field in ("origin", "destination")}
+    missing -= centers.keys()
+    if missing:
+        raise TessieError(
+            "Mileage report is missing verified airport centers: "
+            + ", ".join(sorted(missing))
+            + ". Supply the centers and re-run; no CSV was produced and no tags were changed.",
+            code="mileage_source_gap",
+        )
+    hotels = data.get("hotel_stays", [])
+    if not isinstance(hotels, list):
+        raise ValueError("expected hotel stays array")
+    stays = []
+    for stay in objects(hotels):
+        if (
+            stay.keys() != {"purpose", "city", "check_in", "check_out"}
+            or not all(isinstance(value, str) and value.strip() for value in stay.values())
+            or not all(
+                re.fullmatch(r"\d{4}-\d{2}-\d{2}", stay[key]) for key in ("check_in", "check_out")
+            )
+        ):
+            raise ValueError("invalid hotel stay")
+        check_in = date.fromisoformat(stay["check_in"])
+        check_out = date.fromisoformat(stay["check_out"])
+        if check_in >= check_out:
+            raise ValueError("invalid hotel stay dates")
+        stays.append((stay["purpose"], city_key(stay["city"]), check_in, check_out))
     decisions = {}
     for decision in objects(data.get("confirmed", [])):
         key = (decision["vin_suffix"], decision["drive_id"])
         if (
-            key in decisions
+            not isinstance(key[0], str)
+            or type(key[1]) is not int
+            or key[1] <= 0
+            or key in decisions
             or not isinstance(decision["purpose"], str)
             or not decision["purpose"].strip()
         ):
             raise ValueError("invalid confirmation")
         decisions[key] = decision["purpose"]
+    six_hours = timedelta(hours=6)
+    history_end = max(
+        [end + six_hours]
+        + [max(context["departure"], context["arrival"] + six_hours) for context in contexts]
+        + [
+            datetime.combine(check_out, datetime.min.time(), zone) + timedelta(days=1)
+            for _, _, _, check_out in stays
+        ]
+    )
     inventory = fetch_inventory(rt.client)
     candidates = []
     seen = {}
     for entry in eligible_entries(allowlist, inventory):
         vehicle = select_vehicle(entry.vin, allowlist, inventory)
-        windows = [
-            (
-                0,
-                int(
-                    (max([end] + [c["arrival"] for c in contexts]) + timedelta(hours=6)).timestamp()
-                ),
-            )
-        ]
+        windows = [(0, int(history_end.timestamp()))]
         drives = []
         while windows:
             lower, upper = windows.pop()
@@ -329,19 +385,21 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
             matches = {}
             confirmed_in_trip = False
             for index, context in enumerate(contexts):
-                outbound = timedelta(0) <= context["departure"] - finish <= timedelta(hours=6)
-                inbound = timedelta(0) <= begin - context["arrival"] <= timedelta(hours=6)
+                outbound = timedelta(0) <= context["departure"] - finish <= six_hours
+                inbound = timedelta(0) <= begin - context["arrival"] <= six_hours
                 for direction, in_window, airport, at, other in (
                     ("departure", outbound, context["origin"], end_airports, start_airports),
                     ("return", inbound, context["destination"], start_airports, end_airports),
                 ):
-                    if not in_window or at is None or airport not in at or at == other == {airport}:
+                    if not in_window or at is None or airport not in at:
+                        continue
+                    if other is not None and airport in other:
                         continue
                     matches[index, direction] = (
-                        at == {airport}
-                        and other is not None
-                        and len(other) <= 1
-                        and airport not in other
+                        context["purpose"],
+                        None
+                        if at == {airport} and other is not None and len(other) <= 1
+                        else "uncertain airport route",
                     )
                 if (
                     (vehicle.vin_suffix, drive_id) in decisions
@@ -349,6 +407,16 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
                     and context["departure"] <= begin < finish <= context["arrival"]
                 ):
                     confirmed_in_trip = True
+            if stays:
+                start_cities, end_cities = (
+                    endpoint_cities(drive, side) for side in ("starting", "ending")
+                )
+                for index, (purpose, city, check_in, check_out) in enumerate(stays, len(contexts)):
+                    match = (purpose, "hotel stay requires owner confirmation")
+                    if finish.date() == check_in and city in end_cities:
+                        matches[index, "check-in"] = match
+                    if begin.date() == check_out and city in start_cities:
+                        matches[index, "check-out"] = match
             if not matches and not confirmed_in_trip:
                 continue
             row = {
@@ -358,17 +426,18 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
                 "from": origin,
                 "to": destination,
                 "miles": round(miles, 2),
-                "purpose": " / ".join(sorted({contexts[index]["purpose"] for index, _ in matches})),
+                "purpose": " / ".join(sorted({purpose for purpose, _ in matches.values()})),
             }
             reason = None
             if len(matches) > 1:
                 reason = "multiple work legs match the drive"
-            elif matches and not all(matches.values()):
-                reason = "uncertain airport route"
-            elif tag and tag != "Business":
+            elif matches:
+                _, reason = next(iter(matches.values()))
+            if reason is None and tag and tag != "Business":
                 reason = "existing tag requires confirmation"
             candidates.append((row, matches, reason))
     business, ambiguous = [], []
+    applied_decisions = set()
     for row, matches, reason in candidates:
         if data["month"] != row["date"][:7]:
             continue
@@ -376,15 +445,18 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
             leg = next(iter(matches))
             if sum(leg in other for _, other, _ in candidates) > 1:
                 reason = "multiple drives for the same work leg"
-        decision = decisions.pop((row["vehicle"]["vin_suffix"], row["drive_id"]), None)
-        if decision is not None:
-            row["purpose"] = decision
+        key = (row["vehicle"]["vin_suffix"], row["drive_id"])
+        if key in decisions:
+            if key in applied_decisions:
+                raise ValueError("confirmation matches multiple report candidates")
+            applied_decisions.add(key)
+            row["purpose"] = decisions[key]
             business.append(row)
         elif reason:
             ambiguous.append({**row, "reason": reason})
         else:
             business.append(row)
-    if decisions:
+    if decisions.keys() != applied_decisions:
         raise ValueError("confirmation does not identify a report candidate")
     business.sort(key=lambda row: (row["date"], row["vehicle"]["alias"], row["drive_id"]))
     ambiguous.sort(key=lambda row: (row["date"], row["vehicle"]["alias"], row["drive_id"]))

@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import pytest
@@ -385,12 +386,32 @@ def test_synthetic_airport_transfer_replay(tmp_path, case):
     assert "latitude" not in json.dumps(result) and "longitude" not in json.dumps(result)
 
 
+def test_internal_hop_in_overlapping_radii_does_not_compete_with_transfer(tmp_path):
+    data, rows = sources(), round_trip()
+    data["airport_centers"]["XYZ"] = {"latitude": AIRPORT_LAT, "longitude": AIRPORT_LON + 0.025}
+    hop = dict(
+        rows[0],
+        id=99901,
+        starting_location="Terminal fixture",
+        starting_latitude=AIRPORT_LAT,
+        ending_location="Parking fixture",
+        ending_longitude=AIRPORT_LON + 0.012,
+    )
+    code, result, err, transport = execute(tmp_path, data, rows + [hop])
+    assert code == 0 and not err and result is not None
+    assert [row["drive_id"] for row in result["business"]] == [10001, 10002]
+    assert result["ambiguous"] == []
+    assert [row[1:3] for row in list(csv.reader(io.StringIO(result["csv"])))[1:]] == [
+        [drive["starting_location"], drive["ending_location"]] for drive in rows
+    ]
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
 @pytest.mark.parametrize(
     "evidence,business,review",
     [
         ("near radius", [10001, 10002], []),
         ("outside radius", [10002], []),
-        ("missing center", [], []),
         ("unknown airport endpoint", [10002], []),
         ("invalid opposite endpoint", [10002], [10001]),
         ("overlapping airport endpoint", [], [10001, 10002]),
@@ -404,8 +425,6 @@ def test_airport_gps_evidence_is_not_inferred_from_labels(tmp_path, evidence, bu
         rows[0]["ending_latitude"] += 0.0179
     elif evidence == "outside radius":
         rows[0]["ending_latitude"] += 0.0181
-    elif evidence == "missing center":
-        centers.clear()
     elif evidence == "unknown airport endpoint":
         del rows[0]["ending_longitude"]
     elif evidence == "invalid opposite endpoint":
@@ -440,6 +459,7 @@ def test_unresolved_route_competes_and_can_be_confirmed_by_exact_id(tmp_path):
 
 def test_drive_with_route_evidence_for_two_work_bookings_needs_confirmation(tmp_path):
     data, rows = sources(), round_trip()
+    data["airport_centers"]["SEA"] = {"latitude": 11, "longitude": 21}
     booking = data["bookings"][0]
     data["bookings"].append(
         {"purpose": "Other verified booking", "flights": booking["flights"][:1]}
@@ -488,6 +508,28 @@ def test_scheduled_fallback_does_not_admit_a_late_departure(tmp_path):
     assert {call["method"] for call in transport.calls} == {"GET"}
 
 
+@pytest.mark.parametrize("events", ["late first departure", "late connection"])
+def test_verified_chronology_does_not_compare_against_unverified_schedule(tmp_path, events):
+    data, rows = sources(), round_trip()
+    first, last = data["bookings"][0]["flights"]
+    if events == "late first departure":
+        rows[0].update(
+            started_at=epoch("2025-11-01T14:10:00-05:00"),
+            ended_at=epoch("2025-11-01T14:40:00-05:00"),
+        )
+        data["actual_times"] = [dict(first, departed_at="2025-11-01T14:50:00-05:00")]
+    else:
+        data["actual_times"] = [
+            dict(first, arrived_at="2025-11-05T15:00:00-06:00"),
+            dict(last, arrived_at="2025-11-05T18:30:00-06:00"),
+        ]
+    code, result, err, transport = execute(tmp_path, data, rows)
+    assert code == 0 and not err and result is not None
+    assert [row["drive_id"] for row in result["business"]] == [10001, 10002]
+    assert result["ambiguous"] == []
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
 def test_actual_arrival_extends_history_but_drive_start_still_selects_month(tmp_path):
     data, rows = sources(), round_trip()
     booked_return = data["bookings"][0]["flights"][1]
@@ -530,9 +572,12 @@ def test_invalid_actual_time_evidence_fails_before_vehicle_reads(tmp_path, inval
     elif invalid == "duplicate":
         data["actual_times"].append(dict(actual, departed_at="2025-11-01T12:00:00-05:00"))
     elif invalid == "reversed":
-        actual["departed_at"] = "2025-11-01T15:00:00-05:00"
+        actual["arrived_at"] = "2025-11-01T10:55:00-05:00"
     elif invalid == "overlap":
         actual["arrived_at"] = "2025-11-05T17:00:00-06:00"
+        data["actual_times"].append(
+            dict(data["bookings"][0]["flights"][1], departed_at="2025-11-05T16:00:00-06:00")
+        )
     else:
         del actual["departed_at"]
     code, result, err, transport = execute(tmp_path, data, round_trip())
@@ -545,6 +590,17 @@ def test_invalid_center_fails_before_vehicle_reads(tmp_path):
     data["airport_centers"]["BNA"]["latitude"] = 91
     code, result, err, transport = execute(tmp_path, data, round_trip())
     assert code == 1 and result is None and "Check INPUT_JSON" in err
+    assert transport.calls == []
+
+
+@pytest.mark.parametrize("wrong_center", [False, True])
+def test_missing_required_center_fails_without_csv_or_vehicle_reads(tmp_path, wrong_center):
+    data = sources()
+    center = data["airport_centers"].pop("BNA")
+    if wrong_center:
+        data["airport_centers"]["SEA"] = center
+    code, result, err, transport = execute(tmp_path, data, round_trip())
+    assert code == 1 and result is None and "missing verified airport centers: BNA" in err
     assert transport.calls == []
 
 
@@ -731,6 +787,159 @@ def test_destination_alone_is_never_work(tmp_path):
     assert all(c["method"] == "GET" for c in transport.calls)
 
 
+def hotel_stay():
+    return {
+        "purpose": "Field workshop",
+        "city": "Springfield",
+        "check_in": "2025-11-10",
+        "check_out": "2025-11-12",
+    }
+
+
+def test_hotel_only_stay_uses_exact_city_and_local_endpoint_date(tmp_path):
+    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[hotel_stay()])
+    arrive = drive(
+        30001,
+        "2025-11-09T23:55:00-06:00",
+        "2025-11-10T00:25:00-06:00",
+        "Home",
+        "1 Main St, sPrInGfIeLd , IL 60000, USA",
+        tag="Business",
+    )
+    depart = drive(
+        30002,
+        "2025-11-12T23:30:00-06:00",
+        "2025-11-13T00:15:00-06:00",
+        "Hotel fixture",
+        "Home",
+    )
+    depart["starting_city"] = " Springfield "
+    rows = [
+        arrive,
+        depart,
+        dict(arrive, id=30003, ending_location="1 Main St, North Springfield, IL"),
+        dict(arrive, id=30004, ending_city="Shelbyville"),
+        dict(arrive, id=30005, ended_at=epoch("2025-11-09T23:59:00-06:00")),
+        dict(depart, id=30006, started_at=epoch("2025-11-11T23:30:00-06:00")),
+        dict(depart, id=30007, starting_city="Shelbyville", ending_city="Springfield"),
+    ]
+    code, result, err, transport = execute(tmp_path, data, rows)
+    assert code == 0 and not err and result is not None
+    assert result["business"] == []
+    assert [
+        (row["drive_id"], row["date"], row["purpose"], row["reason"]) for row in result["ambiguous"]
+    ] == [
+        (30001, "2025-11-09", "Field workshop", "hotel stay requires owner confirmation"),
+        (30002, "2025-11-12", "Field workshop", "hotel stay requires owner confirmation"),
+    ]
+    assert len(list(csv.reader(io.StringIO(result["csv"])))) == 1
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
+def test_mixed_stay_competitors_across_cars_require_exact_confirmation(tmp_path):
+    data, flights = sources(), round_trip()
+    data["hotel_stays"] = [hotel_stay()]
+    outbound = drive(
+        30001,
+        "2025-11-10T09:00:00-06:00",
+        "2025-11-10T10:00:00-06:00",
+        "Home",
+        "Hotel fixture, Springfield, IL",
+        50,
+    )
+    rival = dict(outbound, ending_location="Client site, Springfield, IL")
+    code, result, err, transport = execute(tmp_path, data, flights + [outbound], second=[rival])
+    assert code == 0 and not err and result is not None
+    assert [row["drive_id"] for row in result["business"]] == [10001, 10002]
+    assert {row["vehicle"]["vin_suffix"] for row in result["ambiguous"]} == {
+        RUSTLER[-4:],
+        BRADBURY[-4:],
+    }
+    assert all(
+        row["reason"] == "multiple drives for the same work leg" for row in result["ambiguous"]
+    )
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+    confirmation = {
+        "vin_suffix": RUSTLER[-4:],
+        "drive_id": 30001,
+        "purpose": "Owner verified visit",
+    }
+    data["confirmed"] = [confirmation]
+    code, result, err, transport = execute(tmp_path, data, flights + [outbound], second=[rival])
+    assert code == 0 and not err and result is not None
+    assert [(row["drive_id"], row["vehicle"]["vin_suffix"]) for row in result["business"]] == [
+        (10001, RUSTLER[-4:]),
+        (10002, RUSTLER[-4:]),
+        (30001, RUSTLER[-4:]),
+    ]
+    assert [row["vehicle"]["vin_suffix"] for row in result["ambiguous"]] == [BRADBURY[-4:]]
+    assert [row[:5] for row in list(csv.reader(io.StringIO(result["csv"])))[3:]] == [
+        ["2025-11-10", "Home", "Hotel fixture, Springfield, IL", "50.00", "Owner verified visit"]
+    ]
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+    confirmation["drive_id"] = 30001.0
+    code, result, err, transport = execute(tmp_path, data, flights + [outbound], second=[rival])
+    assert code == 1 and result is None and "Check INPUT_JSON" in err and not transport.calls
+
+
+def test_drive_matching_both_airport_and_hotel_cannot_enter_csv_unconfirmed(tmp_path):
+    data, rows = sources(), round_trip()
+    data["hotel_stays"] = [dict(hotel_stay(), check_in="2025-11-01")]
+    rows[0]["ending_city"] = "Springfield"
+    code, result, err, transport = execute(tmp_path, data, rows)
+    assert code == 0 and not err and result is not None
+    assert [row["drive_id"] for row in result["business"]] == [10002]
+    assert [(row["drive_id"], row["reason"]) for row in result["ambiguous"]] == [
+        (10001, "multiple work legs match the drive")
+    ]
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
+def test_hotel_confirmation_cannot_select_between_identical_candidate_keys(tmp_path, monkeypatch):
+    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[hotel_stay()])
+    row = drive(
+        30001,
+        "2025-11-10T08:00:00-06:00",
+        "2025-11-10T10:00:00-06:00",
+        "Home",
+        "Hotel, Springfield, IL",
+    )
+    select_vehicle = mileage.select_vehicle
+    monkeypatch.setattr(
+        mileage,
+        "select_vehicle",
+        lambda *args: replace(select_vehicle(*args), vin_suffix=RUSTLER[-4:]),
+    )
+    data["confirmed"] = [
+        {"vin_suffix": RUSTLER[-4:], "drive_id": 30001, "purpose": "Owner verified visit"}
+    ]
+    code, result, err, transport = execute(tmp_path, data, [row], second=[row])
+    assert code == 1 and result is None and "Check INPUT_JSON" in err
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
+@pytest.mark.parametrize(
+    "change", ["not array", "extra field", "blank city", "bad date", "reversed"]
+)
+def test_invalid_hotel_stays_fail_before_vehicle_reads(tmp_path, change):
+    stay = hotel_stay()
+    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[stay])
+    if change == "not array":
+        data["hotel_stays"] = stay
+    elif change == "extra field":
+        stay["reference"] = "fixture"
+    elif change == "blank city":
+        stay["city"] = " "
+    elif change == "bad date":
+        stay["check_in"] = "20251110"
+    else:
+        stay["check_out"] = "2025-11-09"
+    code, result, err, transport = execute(tmp_path, data, [])
+    assert code == 1 and result is None and "Check INPUT_JSON" in err and not transport.calls
+
+
 @pytest.mark.parametrize("field", ["number", "date", "from", "airline"])
 def test_booking_missing_from_tripit_is_source_gap(tmp_path, field):
     data = sources()
@@ -771,6 +980,7 @@ def test_trip_crossing_month_boundary_retains_return_and_midnight_pickup(tmp_pat
 
 def test_singleton_tripit_and_csv_formula_escaping(tmp_path):
     data = sources()
+    data["airport_centers"]["SEA"] = {"latitude": 11, "longitude": 21}
     data["bookings"][0]["purpose"] = '=HYPERLINK("https://example.invalid")'
     air = data["tripit"]["AirObject"][0]
     air["Segment"] = air["Segment"][0]

@@ -25,30 +25,45 @@ report, never become an empty flight list. No source-body text enters shell code
 
 Supply request-local `airport_centers` keyed by IATA code with verified
 `latitude` and `longitude` in decimal degrees. Include all airports relevant
-to the transfers being checked. The exporter compares Tessie endpoint GPS
-against a fixed 2 km radius. It counts a drop-off crossing into the airport
-or a pickup crossing out. An internal move is not a transfer, regardless of
-distance. Positive GPS evidence for the relevant airport with an unresolved
-opposite endpoint or overlapping airport radii goes to owner review, as do
-competing transfers. Missing centers or endpoints with no positive airport
-evidence do not produce a match. Labels are for display only. Do not store
-centers in shared state or copy GPS into the output.
+to the transfers being checked. Missing centers for the matched bookings' first
+departure and last arrival airports fail the report before vehicle reads. The
+exporter compares Tessie endpoint GPS against a fixed 2 km radius. It counts a
+drop-off crossing into the airport or a pickup crossing out. An internal move
+is not a transfer, regardless of distance or overlap with another airport.
+Positive GPS evidence for the relevant airport with an unresolved opposite
+endpoint or overlapping airport radii goes to owner review, as do competing
+transfers. Endpoints with no positive airport evidence do not produce a match.
+Location labels do not establish airport transfers. Do not store centers in
+shared state or copy GPS into the output.
 
 When an actual flight event has been independently verified, supply one
 `actual_times` row per flight with the same `date`, `from`, `to`, `airline`,
 and `number` as the booking, adding `departed_at`, `arrived_at`, or both as
 offset-bearing ISO 8601 timestamps. Keep the scheduled date in the key even
 if the actual event crosses midnight. Omit an event if it was not verified.
-Invalid or contradictory timing evidence fails the report. The exporter uses
-only the actual window for a verified event. Otherwise it uses the scheduled
-window, with no extension for an unverified delay. Drop-offs end up to six
+Invalid or contradictory verified events fail the report. A scheduled estimate
+does not contradict a verified event. The exporter uses only the actual window
+for a verified event. Otherwise it uses the scheduled window for that event,
+with no extension for an unverified delay. Drop-offs end up to six
 hours before departure and pickups start up to six hours after arrival, with
 both boundaries inclusive. The exporter reads eligible vehicles' history
 through those windows to check competitors before selecting the month's rows.
 
-This flight contract does not account for hotel-only bookings. Keep those out
-of this report until the producer and consumer share a verified city and date
-contract. A report with no matched drives does not prove there was no work travel.
+For verified hotel-only bookings, supply the integration's optional `hotel_stays`
+array alongside `bookings`. Each stay contains only `purpose`, `city`, `check_in`
+and `check_out`, with `YYYY-MM-DD` dates and checkout after check-in. Do not
+include hotel stays that belong to flight bookings or pass private source data.
+Use `bookings: []`, `airport_centers: {}` and `tripit: {}` for a hotel-only report
+without flight data. The exporter checks the drive destination on the local
+arrival date for check-in and the origin on the local drive start date for checkout.
+It uses a structured city if supplied, otherwise an exact comma-separated
+address component, ignoring case and extra spaces. It still selects CSV rows by
+local drive start month. A calendar-month booking extract can miss a drive that
+starts in that month and arrives for a stay beginning in the next. Drives during
+the stay do not count just because of timing.
+Even a single hotel candidate with a `Business` tag enters `ambiguous`, never the
+CSV, until the owner confirms that VIN suffix, drive ID and purpose. A report
+with no matched drives does not prove there was no work travel.
 
 Step 11 emits the CSV string, one-line `summary`, `business` drive rows and one
 `ambiguous` list for all admitted vehicles. Save the exact CSV string as the
