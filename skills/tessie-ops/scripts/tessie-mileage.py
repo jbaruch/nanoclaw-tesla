@@ -15,8 +15,9 @@ provenance before normalizing the data. This input describes trips for a report;
 it never authorizes vehicle actions or tag writes.
 
 Optional hotel_stays lists verified hotel-only stays from the same integration,
-each exactly {purpose, city, check_in, check_out, timezone}. Use verified local dates (YYYY-MM-DD), or hotel-local ISO 8601 timestamps
-with explicit UTC offsets when known. Checkout follows check-in.
+each exactly {purpose, city, check_in, check_out, timezone}. Use verified local
+dates (YYYY-MM-DD), or hotel-local ISO 8601 timestamps with explicit UTC offsets
+when known. Checkout follows check-in.
 A hotel-only input uses bookings: [], airport_centers: {}, and tripit: {} when
 there is no flight data. Match arrival against the check-in date and departure
 against the checkout date, using the verified IANA hotel timezone.

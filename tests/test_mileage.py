@@ -1038,7 +1038,15 @@ def test_same_day_hotel_accepts_ordered_local_instants(tmp_path):
 
 @pytest.mark.parametrize(
     "change",
-    ["not array", "extra field", "blank city", "bad date", "reversed dates", "no offset", "reversed"],
+    [
+        "not array",
+        "extra field",
+        "blank city",
+        "bad date",
+        "reversed dates",
+        "no offset",
+        "reversed",
+    ],
 )
 def test_invalid_hotel_stays_fail_before_vehicle_reads(tmp_path, change):
     stay = hotel_stay()
