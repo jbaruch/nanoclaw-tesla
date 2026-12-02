@@ -791,8 +791,8 @@ def hotel_stay():
     return {
         "purpose": "Field workshop",
         "city": "Springfield",
-        "check_in": "2025-11-10",
-        "check_out": "2025-11-12",
+        "check_in": "2025-11-10T15:00:00-06:00",
+        "check_out": "2025-11-12T11:00:00-06:00",
     }
 
 
@@ -822,6 +822,8 @@ def test_hotel_only_stay_uses_exact_city_and_local_endpoint_date(tmp_path):
         dict(arrive, id=30005, ended_at=epoch("2025-11-09T23:59:00-06:00")),
         dict(depart, id=30006, started_at=epoch("2025-11-11T23:30:00-06:00")),
         dict(depart, id=30007, starting_city="Shelbyville", ending_city="Springfield"),
+        dict(arrive, id=30008, starting_city="Springfield"),
+        dict(depart, id=30009, ending_city="Springfield"),
     ]
     code, result, err, transport = execute(tmp_path, data, rows)
     assert code == 0 and not err and result is not None
@@ -833,6 +835,88 @@ def test_hotel_only_stay_uses_exact_city_and_local_endpoint_date(tmp_path):
         (30002, "2025-11-12", "Field workshop", "hotel stay requires owner confirmation"),
     ]
     assert len(list(csv.reader(io.StringIO(result["csv"])))) == 1
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
+def test_louisville_hotel_dates_use_each_endpoint_offset_in_chicago_report(tmp_path):
+    stay = dict(
+        hotel_stay(),
+        city="Louisville",
+        check_in="2025-11-01T15:00:00-04:00",
+        check_out="2025-11-03T11:00:00-05:00",
+    )
+    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[stay])
+    arrive = drive(
+        30001,
+        "2025-11-01T21:45:00-05:00",
+        "2025-11-01T23:30:00-04:00",
+        "Home",
+        "Hotel, Louisville, KY",
+    )
+    depart = drive(
+        30002,
+        "2025-11-03T23:30:00-05:00",
+        "2025-11-04T01:30:00-06:00",
+        "Hotel, Louisville, KY",
+        "Home",
+    )
+    rows = [
+        arrive,
+        depart,
+        dict(arrive, id=30003, ended_at=epoch("2025-11-02T00:15:00-04:00")),
+        dict(depart, id=30004, started_at=epoch("2025-11-04T00:15:00-05:00")),
+    ]
+    code, result, err, transport = execute(tmp_path, data, rows)
+    assert code == 0 and not err and result is not None
+    assert result["business"] == []
+    assert [row["drive_id"] for row in result["ambiguous"]] == [30001, 30002]
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+
+def test_next_month_hotel_check_in_matches_only_in_drive_start_month(tmp_path):
+    stay = dict(
+        hotel_stay(),
+        city="Louisville",
+        check_in="2025-12-01T15:00:00-05:00",
+        check_out="2025-12-02T11:00:00-05:00",
+    )
+    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[stay])
+    row = drive(
+        30001,
+        "2025-11-30T21:30:00-06:00",
+        "2025-12-01T00:30:00-05:00",
+        "Home",
+        "Hotel, Louisville, KY",
+        tag="Business",
+    )
+    code, result, err, transport = execute(tmp_path, data, [row])
+    assert code == 0 and not err and result is not None
+    assert result["business"] == []
+    assert [(item["drive_id"], item["date"]) for item in result["ambiguous"]] == [
+        (30001, "2025-11-30")
+    ]
+    assert {call["method"] for call in transport.calls} == {"GET"}
+    assert {
+        int(call["query"]["to"]) for call in transport.calls if call["path"].endswith("/drives")
+    } == {epoch("2025-12-03T00:00:00-05:00")}
+
+    confirmation = {
+        "vin_suffix": RUSTLER[-4:],
+        "drive_id": 30001,
+        "purpose": "Owner verified visit",
+    }
+    code, result, err, transport = execute(tmp_path, dict(data, confirmed=[confirmation]), [row])
+    assert code == 0 and not err and result is not None
+    assert result["ambiguous"] == []
+    assert [(item["drive_id"], item["purpose"]) for item in result["business"]] == [
+        (30001, confirmation["purpose"])
+    ]
+    assert list(csv.reader(io.StringIO(result["csv"])))[1][0] == "2025-11-30"
+    assert {call["method"] for call in transport.calls} == {"GET"}
+
+    code, result, err, transport = execute(tmp_path, dict(data, month="2025-12"), [row])
+    assert code == 0 and not err and result is not None
+    assert result["business"] == result["ambiguous"] == []
     assert {call["method"] for call in transport.calls} == {"GET"}
 
 
@@ -886,7 +970,7 @@ def test_mixed_stay_competitors_across_cars_require_exact_confirmation(tmp_path)
 
 def test_drive_matching_both_airport_and_hotel_cannot_enter_csv_unconfirmed(tmp_path):
     data, rows = sources(), round_trip()
-    data["hotel_stays"] = [dict(hotel_stay(), check_in="2025-11-01")]
+    data["hotel_stays"] = [dict(hotel_stay(), check_in="2025-11-01T15:00:00-05:00")]
     rows[0]["ending_city"] = "Springfield"
     code, result, err, transport = execute(tmp_path, data, rows)
     assert code == 0 and not err and result is not None
@@ -921,7 +1005,8 @@ def test_hotel_confirmation_cannot_select_between_identical_candidate_keys(tmp_p
 
 
 @pytest.mark.parametrize(
-    "change", ["not array", "extra field", "blank city", "bad date", "reversed"]
+    "change",
+    ["not array", "extra field", "blank city", "bad date", "date only", "no offset", "reversed"],
 )
 def test_invalid_hotel_stays_fail_before_vehicle_reads(tmp_path, change):
     stay = hotel_stay()
@@ -933,9 +1018,13 @@ def test_invalid_hotel_stays_fail_before_vehicle_reads(tmp_path, change):
     elif change == "blank city":
         stay["city"] = " "
     elif change == "bad date":
-        stay["check_in"] = "20251110"
+        stay["check_in"] = "2025-11-32T15:00:00-06:00"
+    elif change == "date only":
+        stay["check_in"] = "2025-11-10"
+    elif change == "no offset":
+        stay["check_out"] = "2025-11-12T11:00:00"
     else:
-        stay["check_out"] = "2025-11-09"
+        stay["check_out"] = "2025-11-09T11:00:00-06:00"
     code, result, err, transport = execute(tmp_path, data, [])
     assert code == 1 and result is None and "Check INPUT_JSON" in err and not transport.calls
 
