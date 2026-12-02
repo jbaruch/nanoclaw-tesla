@@ -19,15 +19,36 @@ If source access or coverage is incomplete, report the gap;
 do not present an empty CSV as proof of no work mileage.
 
 Write `/tmp/tessie-mileage-input.json` with a structured file tool using that
-contract. `bookings` is an extraction shape,
-not a provider API. Preserve the raw TripIt response, including any `Error`;
-provider errors must fail the report, never become an empty flight list. Populate exact
-`airport_locations` labels only from verified location evidence; when matching
-requires judgment, leave it unresolved or use Jev to review that evidence. Never
-invent a location alias to force a match. No source-body text enters shell code.
-The exporter reads eligible vehicles' history through the matched work trips
-to check competing drives before selecting the month's rows; gather complete
-flight evidence for those boundary windows too.
+contract. `bookings` is an extraction shape, not a provider API. Preserve the
+raw TripIt response, including any `Error`. Provider errors must fail the
+report, never become an empty flight list. No source-body text enters shell code.
+
+Supply request-local `airport_centers` keyed by IATA code with verified
+`latitude` and `longitude` in decimal degrees. Include all airports relevant
+to the transfers being checked. The exporter compares Tessie endpoint GPS
+against a fixed 2 km radius. It counts a drop-off crossing into the airport
+or a pickup crossing out. An internal move is not a transfer, regardless of
+distance. Positive GPS evidence for the relevant airport with an unresolved
+opposite endpoint or overlapping airport radii goes to owner review, as do
+competing transfers. Missing centers or endpoints with no positive airport
+evidence do not produce a match. Labels are for display only. Do not store
+centers in shared state or copy GPS into the output.
+
+When an actual flight event has been independently verified, supply one
+`actual_times` row per flight with the same `date`, `from`, `to`, `airline`,
+and `number` as the booking, adding `departed_at`, `arrived_at`, or both as
+offset-bearing ISO 8601 timestamps. Keep the scheduled date in the key even
+if the actual event crosses midnight. Omit an event if it was not verified.
+Invalid or contradictory timing evidence fails the report. The exporter uses
+only the actual window for a verified event. Otherwise it uses the scheduled
+window, with no extension for an unverified delay. Drop-offs end up to six
+hours before departure and pickups start up to six hours after arrival, with
+both boundaries inclusive. The exporter reads eligible vehicles' history
+through those windows to check competitors before selecting the month's rows.
+
+This flight contract does not account for hotel-only bookings. Keep those out
+of this report until the producer and consumer share a verified city and date
+contract. A report with no matched drives does not prove there was no work travel.
 
 Step 11 emits the CSV string, one-line `summary`, `business` drive rows and one
 `ambiguous` list for all admitted vehicles. Save the exact CSV string as the
@@ -50,8 +71,10 @@ or personal decisions on that batch. Reuse the existing task/chat history to
 avoid asking again for that period; no new local approval store. Leave unanswered
 or personal drives untagged and outside the CSV. After explicit business
 confirmation, use Steps 9–10 for only the approved IDs and include those rows
-in the report attachment through the same CSV exporter. Do not infer approval
-from silence, a destination, or a model classification.
+in the report attachment through the same CSV exporter. Timing alone does not
+add drives to the batch, but an exact owner-confirmed drive during a verified
+closed trip can still be included. Do not infer approval from silence, a
+destination, or a model classification.
 
 Monthly invocation uses the host's existing owner-authorized scheduled task
 facility; this plugin does not register a cadence or create a scheduler. If that
