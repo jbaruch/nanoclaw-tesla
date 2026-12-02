@@ -26,48 +26,31 @@ report, never become an empty flight list. No source-body text enters shell code
 Supply request-local `airport_centers` keyed by IATA code with verified
 `latitude` and `longitude` in decimal degrees. Include all airports relevant
 to the transfers being checked. Missing centers for the matched bookings' first
-departure and last arrival airports fail the report before vehicle reads. The
-exporter compares Tessie endpoint GPS against a fixed 2 km radius. It counts a
-drop-off crossing into the airport or a pickup crossing out. An internal move
-is not a transfer, regardless of distance or overlap with another airport.
-Positive GPS evidence for the relevant airport with an unresolved opposite
-endpoint or overlapping airport radii goes to owner review, as do competing
-transfers. Endpoints with no positive airport evidence do not produce a match.
-Location labels do not establish airport transfers. Do not store centers in
-shared state or copy GPS into the output.
+departure and last arrival airports fail the report before vehicle reads. Do not store centers in shared
+state or copy GPS into the output. See the top-level docstring of
+`skills/tessie-ops/scripts/tessie-mileage.py` for matching rules.
 
 When an actual flight event has been independently verified, supply one
 `actual_times` row per flight with the same `date`, `from`, `to`, `airline`,
 and `number` as the booking, adding `departed_at`, `arrived_at`, or both as
 offset-bearing ISO 8601 timestamps. Keep the scheduled date in the key even
 if the actual event crosses midnight. Omit an event if it was not verified.
-Invalid or contradictory verified events fail the report. A scheduled estimate
-does not contradict a verified event. The exporter uses only the actual window
-for a verified event. Otherwise it uses the scheduled window for that event,
-with no extension for an unverified delay. Drop-offs end up to six
-hours before departure and pickups start up to six hours after arrival, with
-both boundaries inclusive. The exporter reads eligible vehicles' history
-through those windows to check competitors before selecting the month's rows.
+Invalid or contradictory verified events fail the report.
 
 For verified hotel-only bookings, supply the integration's optional `hotel_stays`
-array alongside `bookings`. Each stay contains only `purpose`, `city`, `check_in`
-and `check_out`. Both times must be verified hotel-local ISO 8601 timestamps
-with explicit UTC offsets and checkout on a later local date. Verify each
+array alongside `bookings`. Each stay contains only `purpose`, `city`, `timezone`,
+`check_in` and `check_out`. Supply the verified IANA hotel zone as `timezone`. Both times must be verified hotel-local ISO 8601 timestamps
+with explicit UTC offsets and checkout after check-in. Verify each
 endpoint independently against the booking. Its offset must correctly resolve
 that endpoint's local date boundaries, not serve as a timezone for the whole
 stay. If the evidence is missing, conflicting, or cannot resolve the day
 boundaries, report a coverage gap. Do not assume the report timezone. Do not
 include hotel stays that belong to flight bookings or pass private source data.
 Use `bookings: []`, `airport_centers: {}` and `tripit: {}` for a hotel-only report
-without flight data. The exporter checks the drive destination on the local
-arrival date for check-in and the origin on the local drive start date for checkout.
-It uses a structured city if supplied, otherwise an exact comma-separated
-address component, ignoring case and extra spaces. It skips drives with both
-endpoints in the stay city. Include verified next-month stays that can match a
+without flight data. Include verified next-month stays that can match a
 drive starting in the requested month, including a December 1 check-in reached
 by a November 30 drive. The CSV and review batch still select rows by drive
-start in the report timezone, so that drive belongs only to November. Drives
-during the stay do not count just because of timing.
+start in the report timezone, so that drive belongs only to November.
 Even a single hotel candidate with a `Business` tag enters `ambiguous`, never the
 CSV, until the owner confirms that VIN suffix, drive ID and purpose. A report
 with no matched drives does not prove there was no work travel.

@@ -791,6 +791,7 @@ def hotel_stay():
     return {
         "purpose": "Field workshop",
         "city": "Springfield",
+        "timezone": "America/Chicago",
         "check_in": "2025-11-10T15:00:00-06:00",
         "check_out": "2025-11-12T11:00:00-06:00",
     }
@@ -842,6 +843,7 @@ def test_louisville_hotel_dates_use_each_endpoint_offset_in_chicago_report(tmp_p
     stay = dict(
         hotel_stay(),
         city="Louisville",
+        timezone="America/Kentucky/Louisville",
         check_in="2025-11-01T15:00:00-04:00",
         check_out="2025-11-03T11:00:00-05:00",
     )
@@ -877,6 +879,7 @@ def test_next_month_hotel_check_in_matches_only_in_drive_start_month(tmp_path):
     stay = dict(
         hotel_stay(),
         city="Louisville",
+        timezone="America/Kentucky/Louisville",
         check_in="2025-12-01T15:00:00-05:00",
         check_out="2025-12-02T11:00:00-05:00",
     )
@@ -1002,6 +1005,34 @@ def test_hotel_confirmation_cannot_select_between_identical_candidate_keys(tmp_p
     code, result, err, transport = execute(tmp_path, data, [row], second=[row])
     assert code == 1 and result is None and "Check INPUT_JSON" in err
     assert {call["method"] for call in transport.calls} == {"GET"}
+
+
+def test_hotel_checkout_uses_local_date_before_fall_back(tmp_path):
+    stay = dict(
+        hotel_stay(),
+        city="Louisville",
+        timezone="America/Kentucky/Louisville",
+        check_in="2025-11-01T15:00:00-04:00",
+        check_out="2025-11-02T11:00:00-05:00",
+    )
+    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[stay])
+    row = drive(
+        30001,
+        "2025-11-02T00:30:00-04:00",
+        "2025-11-02T02:00:00-05:00",
+        "Hotel, Louisville, KY",
+        "Home",
+    )
+    code, result, err, _ = execute(tmp_path, data, [row])
+    assert code == 0 and result is not None and not err
+    assert [r["drive_id"] for r in result["ambiguous"]] == [30001]
+
+
+def test_same_day_hotel_accepts_ordered_local_instants(tmp_path):
+    stay = hotel_stay() | {"check_out": "2025-11-10T17:00:00-06:00"}
+    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[stay])
+    code, result, err, _ = execute(tmp_path, data, [])
+    assert code == 0 and result is not None and not err
 
 
 @pytest.mark.parametrize(
