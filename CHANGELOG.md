@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.15 — 2026-12-02
+
+- fix(mileage): accept verified hotel-local dates (#39)
+
 ## 0.5.14 — 2026-12-02
 
 - fix(mileage): match verified work transfers (#38)
