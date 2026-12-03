@@ -212,3 +212,60 @@ def test_callback_execs_only_fixed_compiled_host_consumer(tmp_path, monkeypatch)
     with pytest.raises(ValueError):
         callback.run(["A" * 22])
     assert len(observed) == 1
+
+
+def _host_error_bridge(monkeypatch, tmp_path, code):
+    """Synthetic host fixture: one schema-1 error reply; records every request."""
+    request_id = "ffeeddccbbaa99887766554433221100"
+    (tmp_path / "tasks").mkdir()
+    (tmp_path / "input").mkdir()
+    elapsed = [0.0]
+    requests = []
+
+    def receive(seconds):
+        elapsed[0] += seconds
+        task = tmp_path / "tasks" / f"tessie-{request_id}.json"
+        if task.exists():
+            requests.append(json.loads(task.read_text()))
+            task.unlink()
+            reply = {"schema_version": 1, "error": {"code": code, "message": "private detail"}}
+            (tmp_path / "input" / f"_script_result_{request_id}.json").write_text(json.dumps(reply))
+
+    bridge = late_ipc.native_type()(
+        tmp_path, monotonic=lambda: elapsed[0], sleep=receive, request_id=lambda: request_id
+    )
+    monkeypatch.setenv("NANOCLAW_SESSION_NAME", "maintenance-time-sensitive")
+    monkeypatch.setattr(late_ipc, "native_type", lambda: lambda: bridge)
+    return requests
+
+
+def test_precheck_provider_updating_is_single_attempt_retryable_noop(monkeypatch, tmp_path, capsys):
+    requests = _host_error_bridge(monkeypatch, tmp_path, "provider_updating")
+    monkeypatch.setattr(sys, "argv", ["precheck"])
+    monkeypatch.setattr(precheck, "call", late_ipc.call)
+    assert precheck.main() == 0
+    out = capsys.readouterr()
+    assert json.loads(out.out) == {"wake_agent": False, "data": {"reason": "provider_updating"}}
+    assert out.err == "" and "private detail" not in out.out
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize("code", ["late_held", "unsupported", "journal_version", "policy_version"])
+def test_precheck_other_host_errors_still_fail(monkeypatch, tmp_path, capsys, code):
+    requests = _host_error_bridge(monkeypatch, tmp_path, code)
+    monkeypatch.setattr(sys, "argv", ["precheck"])
+    monkeypatch.setattr(precheck, "call", late_ipc.call)
+    assert precheck.main() == 1
+    out = capsys.readouterr()
+    assert json.loads(out.out) == {"wake_agent": False, "data": {"reason": "native_hold"}}
+    assert "do not resend" in out.err and "private detail" not in out.err
+    assert len(requests) == 1
+
+
+def test_provider_updating_outside_poll_still_fails(monkeypatch, tmp_path):
+    requests = _host_error_bridge(monkeypatch, tmp_path, "provider_updating")
+    monkeypatch.setenv("NANOCLAW_SESSION_NAME", "maintenance")
+    with pytest.raises(Exception) as caught:
+        late_ipc.call("status")
+    assert getattr(caught.value, "code", None) == "host_denied"
+    assert len(requests) == 1
