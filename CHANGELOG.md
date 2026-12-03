@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.16 — 2026-12-03
+
+- fix(running-late): defer polling while the provider updates (#40)
+
 ## 0.5.15 — 2026-12-02
 
 - fix(mileage): accept verified hotel-local dates (#39)
