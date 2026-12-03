@@ -4,6 +4,7 @@ description: "Prepare or cancel event-specific running-late delegation, inspect 
 cadence: "*/3 * * * * (TZ=local)"
 script: "scripts/tessie-late-precheck.py"
 precheck_timeout_ms: 330000
+agentModel: "claude-opus-5-5[1m]"
 ---
 
 # Tessie Running Late

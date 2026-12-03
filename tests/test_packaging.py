@@ -65,6 +65,7 @@ def test_cadence_skill_declares_both_cadence_and_script() -> None:
     script = watch["script"]
     assert script.endswith(".py") and ".." not in script
     assert (ROOT / "skills" / "tessie-watch" / script).is_file()
+    assert watch["agentModel"] == "claude-opus-5-5[1m]"
     ops = frontmatter(ROOT / "skills" / "tessie-ops" / "SKILL.md")
     assert "cadence" not in ops and "script" not in ops
 
@@ -144,6 +145,7 @@ def test_running_late_cadence_uses_the_installed_precheck_timeout_field() -> Non
     fields = frontmatter(ROOT / "skills/tessie-running-late/SKILL.md")
     assert fields["cadence"] == "*/3 * * * * (TZ=local)"
     assert fields["script"] == "scripts/tessie-late-precheck.py"
+    assert fields["agentModel"] == "claude-opus-5-5[1m]"
     # Runtime reads precheck_timeout_ms, not a generic script_timeout_ms key;
     # the bounded native IPC wait is 300s and needs room to emit its result.
     assert int(fields["precheck_timeout_ms"]) > 300_000
