@@ -146,6 +146,21 @@ class NativeIPC:
                             code="policy_version",
                             exit_code=EXIT_DENIED,
                         )
+                    if (
+                        self.message_type == "tessie_late_request"
+                        and isinstance(payload, dict)
+                        and payload.get("operation") == "poll"
+                        and isinstance(error, dict)
+                        and error.get("code") == "provider_updating"
+                    ):
+                        # Host contract v0.6.40: only the running-late poll may
+                        # report this retryable no-op. The next ordinary
+                        # scheduled invocation is the retry, never this call.
+                        raise TessieError(
+                            "Running-late provider is updating; the next scheduled poll retries.",
+                            code="provider_updating",
+                            exit_code=EXIT_DENIED,
+                        )
                     # Native diagnostics are intentionally not echoed; never
                     # allow a malformed peer body to expose a credential/path.
                     raise unavailable("host_denied")
