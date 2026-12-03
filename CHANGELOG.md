@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.17 — 2026-12-03
+
+- Declare explicit models for Tesla scheduled skills (#41)
+
 ## 0.5.16 — 2026-12-03
 
 - fix(running-late): defer polling while the provider updates (#40)
