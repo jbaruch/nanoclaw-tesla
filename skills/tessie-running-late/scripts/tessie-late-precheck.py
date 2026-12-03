@@ -28,7 +28,13 @@ def main() -> int:
     # outer-boundary-process-contract: the scheduler treats invalid/missing JSON
     # as an unknown result. Emit structured false-wake plus fixed stderr/nonzero;
     # propagation can expose private transport details and break that contract.
-    except Exception:  # noqa: BLE001 — outer-boundary-process-contract
+    except Exception as exc:  # noqa: BLE001 — outer-boundary-process-contract
+        if getattr(exc, "code", None) == "provider_updating":
+            # Host contract v0.6.40: retryable no-op. No retry here; the next
+            # ordinary scheduled invocation polls again. late_held and every
+            # other host error still fail below.
+            print(json.dumps({"wake_agent": False, "data": {"reason": "provider_updating"}}))
+            return 0
         print(
             "Running-late poll held. Inspect native host/owner setup "
             "and retained delivery history; do not resend.",
