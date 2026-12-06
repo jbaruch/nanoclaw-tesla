@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import copy
 import json
+import sys
+from types import ModuleType
 
 import pytest
 
@@ -110,7 +112,9 @@ def test_malformed_or_unsupported_native_evidence_refuses(change):
         brief_ipc.project(value)
 
 
-def test_actual_native_transport_emits_only_one_fixed_summary_request(tmp_path, monkeypatch):
+def test_source_checkout_emits_only_one_fixed_summary_request(tmp_path, monkeypatch):
+    monkeypatch.setattr(brief_ipc, "INSTALLED", tmp_path / "installed/tessl__tessie-charge/scripts")
+    assert brief_ipc.source_charge() is not None
     (tmp_path / "tasks").mkdir()
     (tmp_path / "input").mkdir()
     rid = "00112233445566778899aabbccddeeff"
@@ -140,6 +144,51 @@ def test_actual_native_transport_emits_only_one_fixed_summary_request(tmp_path, 
         }
     ]
     assert not list((tmp_path / "input").iterdir())
+
+
+@pytest.mark.parametrize("layout", ["installed", "unproven-source"])
+@pytest.mark.parametrize("dependency", ["present", "missing", "redirected"])
+def test_brief_requires_fixed_prefixed_transport(layout, dependency, tmp_path, monkeypatch, capsys):
+    installed_skills = tmp_path / "installed/skills"
+    prefixed = installed_skills / "tessl__tessie-charge/scripts"
+    if layout == "installed":
+        skills = installed_skills
+        brief = skills / "tessl__tessie-brief/scripts/brief_ipc.py"
+    else:
+        skills = tmp_path / "unproven/skills"
+        brief = skills / "tessie-brief/scripts/brief_ipc.py"
+    brief.parent.mkdir(parents=True)
+    brief.touch()
+    neighbor = skills / "tessie-charge/scripts"
+    neighbor.mkdir(parents=True)
+    (neighbor / "charge_ipc.py").write_text("def native_type(): return 'unprefixed'\n")
+    if dependency == "present":
+        prefixed.mkdir(parents=True)
+        (prefixed / "charge_ipc.py").write_text("def native_type(): return 'prefixed'\n")
+    elif dependency == "redirected":
+        prefixed.parent.mkdir(parents=True)
+        prefixed.symlink_to(neighbor, target_is_directory=True)
+    ambient = ModuleType("charge_ipc")
+    ambient.__dict__["native_type"] = lambda: "ambient"
+    monkeypatch.setitem(sys.modules, "charge_ipc", ambient)
+    monkeypatch.setattr(brief_ipc, "__file__", str(brief))
+    monkeypatch.setattr(brief_ipc, "INSTALLED", prefixed)
+    assert brief_ipc.source_charge() is None
+    if dependency == "present":
+        assert brief_ipc.native_type() == "prefixed"
+    else:
+        error = FileNotFoundError if dependency == "missing" else ValueError
+        with pytest.raises(error):
+            brief_ipc.native_type()
+        monkeypatch.setattr(sys, "argv", ["tessie-brief.py"])
+        assert cli.main() == 1
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err == (
+            "Vehicle brief unavailable. Inspect the installed read-only contracts, "
+            "protected owner policy and cached source coverage; "
+            "never wake a vehicle or retry a control for the brief.\n"
+        )
 
 
 def test_cli_no_effect_envelope_and_safe_failure(monkeypatch, capsys):
