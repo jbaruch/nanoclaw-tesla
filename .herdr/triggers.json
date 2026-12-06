@@ -9,6 +9,7 @@
     ".github/fleet-review-enabled",
     ".herdr/triggers.json",
     "skills/*",
+    "skills/tessie-ops/references/vehicle-inventory.md",
     "rules/*"
   ],
   "cli_spec_paths": [

@@ -9,7 +9,7 @@ import re
 
 from support import ROOT
 
-TRIGGERS_SHA256 = "f512170550bec91503a77b19469aaff3a414731bbbd07c492113dfa6490231bf"
+TRIGGERS_SHA256 = "e10c6b99dddb859c779b7083f5cd4d7622ebaf071b084d62d66ecba33ad11f0e"
 
 
 def frontmatter(path) -> dict[str, str]:

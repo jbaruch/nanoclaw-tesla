@@ -5,15 +5,16 @@ description: Vehicle access follows protected host policy and fresh Tessie inven
 
 # Vehicle Selection
 
-## Host Predicate
+## Required Read
 
-- Host-protected `DATA_DIR/tessie-authority/policy.json` version 2 selects `non_archived` or `explicit` mode.
-- `non_archived` is the owner's dynamic opt-in for every current or future active vehicle with recognized native OWNER or DRIVER access.
-- The host derives that admitted set from fresh inventory on each operation.
-- Missing or unknown access and archived vehicles grant no dynamic access.
-- Unnamed vehicles receive stable VIN aliases; duplicate names receive deterministic disambiguation.
-- `explicit` mode requires a protected VIN entry plus current OWNER/active proof, or a protected `shared: true` entry and live presence.
+- Read `skills/tessie-ops/references/vehicle-inventory.md` in full before listing or selecting vehicles, checking the allowlist, explaining an admission or refusal, or relying on current admission for a vehicle read or control.
+- Stop the affected operation if the reference is missing or unreadable.
+
+## Host Authority
+
+- Use only the host's current admission decision. Do not reconstruct or bypass it.
 - Empty chat roles authorize nobody in either mode.
+- The host owner maintains protected policy. Agent files and role variables grant nothing.
 
 ## Agent Selection
 
@@ -21,8 +22,7 @@ description: Vehicle access follows protected host policy and fresh Tessie inven
 - Ask which vehicle when the script reports `selector_required`.
 - Use the current exact alias/action confirmation printed by the plan.
 - A renamed or archived vehicle requires a fresh authorized plan before any new effect.
-- The host owner maintains protected policy; agent files and role variables grant nothing.
-- A denied vehicle exits 4; report its diagnostic and stop.
+- A denied vehicle exits 4. Report its diagnostic and stop.
 
 ## Discovery
 

@@ -17,6 +17,11 @@ The adapter preserves the selected CLI's output and exit contract.
 
 Every Tessie call is one of the scripts below. Their docstrings own arguments, output shape and exit codes; this skill names which script serves which intent. Production scripts use the version-1 native host broker; missing authority denies without HTTP fallback. Protected host policy grants vehicle/chat access. The existing OneCLI gateway injects the vaulted key; never ask for or print a token (`rules/tessie-credentials.md`). Exit 4 means the allowlist or chat authorization denied the request: report the `denied_reason` and stop. Any other non-zero exit: report the stderr diagnostic and stop.
 
+Before listing or selecting vehicles, checking or explaining the allowlist, or
+relying on current admission for a read or control, read
+`references/vehicle-inventory.md` in full from this skill's installed root.
+Follow the Required Read in `rules/vehicle-allowlist.md`.
+
 ## Step 1 — List Vehicles
 
 Use when the user asks which vehicles are available. Finish here.
