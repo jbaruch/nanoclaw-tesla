@@ -15,7 +15,7 @@ The host requires the actual unique registered Telegram main source and a
 protected owner enrollment. Policy 2 stays readable without charging authority; policy 3 adds
 nullable `charge_automation`. Only the host operator provisions it from an actual
 owner decision after installing the dual reader. Caller flags, JSON, task IDs,
-local files and successful estimates cannot grant enrollment or control.
+local files, successful estimates, aliases and cadence requests grant no approval, enrollment, control, policy write or alternate provider route.
 Current nested enrollment is schema2 with required `home_timezone`; top-level
 policy remains3. Legacy nested enrollment1 is readable only for basic Tessie
 policy compatibility; it grants no charging action authority. Planning and
@@ -77,7 +77,7 @@ owner must accept that limitation before native enrollment.
 Acceptance is not confirmation. Preserve accepted intent until matching native
 state at/after dispatch confirms the limit. Matching read-only recovery can settle
 an accepted unconfirmed request without another POST. A failed/unknown command
-remains held; no consumer retry, reset, erase or re-enrollment path exists. Only a
+remains held; no consumer retry, replay, reset, erase or re-enrollment path exists. Only a
 broker-persisted witness that its provider POST was never entered permits the
 host to restore the exact pre-attempt charge checkpoint under still-current
 authority, then replan from fresh facts with a new request identity. The entire
@@ -89,7 +89,7 @@ is not proof of no effect and does not gain this recovery.
 The host reserves one bounded Russian owner notice per home-zone evening before send.
 Crash/timeout consumes that slot. Submitted is a resolved native send call, not a
 channel acknowledgment. Long fleets receive an honest aggregate; every structured
-item remains in the native result. No model-generated duplicate follows the poll.
+item remains in the native result. No model-generated duplicate follows the poll. No-action and restoration runs stay silent.
 
 ## Wire and source rollout
 

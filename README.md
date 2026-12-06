@@ -33,8 +33,6 @@ Merged source is not an installed plugin and a passing test suite is not a live 
 
 | Rule | Purpose |
 | --- | --- |
-| `rules/calendar-charge-policy.md` | Native standing owner enrollment, retained baseline/uncertainty and one evening notice |
-| `rules/running-late-approval.md` | Native per-event delegation, fixed host transport and the shared delivery budget |
 | `rules/tessie-credentials.md` | The token lives in the vault; the agent never holds, requests or prints it |
 | `rules/vehicle-allowlist.md` | Host-only vehicle admission, selection and denial guardrails, with a required inventory reference |
 | `rules/provider-identity.md` | Provider namespace and declared surfaces remain consistent |

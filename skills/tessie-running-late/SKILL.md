@@ -11,7 +11,7 @@ agentModel: "claude-opus-5-5[1m]"
 
 This skill is an action router — pick the step that matches the user's intent and execute only that step. Do not run other steps; do not parallelize.
 
-Read `references/host-contract.md` before acting. The native host owns event/route checks, approval and notification sends. A scheduled success is silent: never add a model-generated lateness message. A failed precheck is a held native operation; use its fixed repair diagnostic and preserve history.
+Read `skills/tessie-running-late/references/host-contract.md` before acting. The native host owns event/route checks, approval and notification sends. A scheduled success is silent: never add a model-generated lateness message. A failed precheck is a held native operation; use its fixed repair diagnostic and preserve history.
 
 ## Step 1 — Prepare Event Delegation
 

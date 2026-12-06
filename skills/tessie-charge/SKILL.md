@@ -7,7 +7,7 @@ description: "Inspect calendar-aware charging status, estimate measured Tesla en
 
 This skill is an action router — pick the step that matches the user's intent and execute only that step. Do not run other steps; do not parallelize.
 
-Read `references/host-contract.md` in full before acting. Installed host authority and protected owner enrollment are required; this skill cannot enroll vehicles, write policy, change grants or activate a cadence. A native hold stays held.
+Read `skills/tessie-charge/references/host-contract.md` in full before acting. Installed host authority and protected owner enrollment are required; this skill cannot enroll vehicles, write policy, change grants or activate a cadence. A native hold stays held.
 
 ## Step 1 — Inspect Status
 
