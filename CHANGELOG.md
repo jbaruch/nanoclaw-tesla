@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.23 — 2026-12-06
+
+- docs(tessie): keep charge and late contracts in skill references (#46)
+
 ## 0.5.22 — 2026-12-06
 
 - Reject missing installed running-late transport (#45)
