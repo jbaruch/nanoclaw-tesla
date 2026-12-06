@@ -37,7 +37,7 @@ Merged source is not an installed plugin and a passing test suite is not a live 
 | `rules/calendar-charge-policy.md` | Native standing owner enrollment, retained baseline/uncertainty and one evening notice |
 | `rules/running-late-approval.md` | Native per-event delegation, fixed host transport and the shared delivery budget |
 | `rules/tessie-credentials.md` | The token lives in the vault; the agent never holds, requests or prints it |
-| `rules/vehicle-allowlist.md` | Current vehicle access follows the protected dynamic or explicit host predicate |
+| `rules/vehicle-allowlist.md` | Host-only vehicle admission, selection and denial guardrails, with a required inventory reference |
 | `rules/provider-identity.md` | Provider namespace and declared surfaces remain consistent |
 | `rules/location-privacy.md` | Precise location stays in owner chats |
 | `rules/command-authorization.md` | Controls need an authorized chat, a named plan and a reported outcome |
