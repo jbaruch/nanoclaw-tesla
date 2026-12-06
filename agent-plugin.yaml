@@ -1,0 +1,48 @@
+schemaVersion: 1
+name: jbaruch/nanoclaw-tesla
+version: 0.5.25
+description: Deterministic Tessie vehicle reads, confirmed controls and health checks
+  through protected dynamic vehicle policy and the existing OneCLI gateway.
+source:
+  repository: https://github.com/jbaruch/nanoclaw-tesla
+  tesslIdentity: jbaruch/nanoclaw-tesla
+artifacts:
+  rules:
+    - id: command-authorization
+      path: rules/command-authorization.md
+      activation:
+        mode: always
+    - id: location-privacy
+      path: rules/location-privacy.md
+      activation:
+        mode: always
+    - id: provider-identity
+      path: rules/provider-identity.md
+      activation:
+        mode: paths
+        paths:
+          - agent-plugin.yaml
+          - .tessl-plugin/plugin.json
+          - README.md
+          - tessl.json
+          - rules/**
+          - skills/**
+    - id: tessie-credentials
+      path: rules/tessie-credentials.md
+      activation:
+        mode: always
+    - id: vehicle-allowlist
+      path: rules/vehicle-allowlist.md
+      activation:
+        mode: always
+  skills:
+    - id: tessie-brief
+      path: skills/tessie-brief
+    - id: tessie-charge
+      path: skills/tessie-charge
+    - id: tessie-ops
+      path: skills/tessie-ops
+    - id: tessie-running-late
+      path: skills/tessie-running-late
+    - id: tessie-watch
+      path: skills/tessie-watch

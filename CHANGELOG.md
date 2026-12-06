@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.25 — 2026-12-06
+
+- Publish the existing Tesla skills and rules to ACR alongside Tessl.
+
 ## 0.5.24 — 2026-12-06
 
 - docs: retire redundant Tesla skill-root rule (#47)
