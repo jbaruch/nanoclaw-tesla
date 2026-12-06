@@ -10,7 +10,8 @@ import pytest
 from support import ROOT
 
 INSTALLED_ROOT = re.compile(
-    r"/home/node/\.claude/skills/tessl__(?P<skill>[a-z-]+)/scripts/(?P<file>[A-Za-z0-9_.-]+)"
+    r"\$\{(?P<skill>TESSIE_(?:OPS|CHARGE|BRIEF|RUNNING_LATE))_ROOT\}"
+    r"/scripts/(?P<file>[A-Za-z0-9_.-]+)"
 )
 
 
@@ -31,7 +32,13 @@ def command_targets(markdown: str):
             )
             match = INSTALLED_ROOT.fullmatch(tokens[1])
             assert match, f"wrong script root: {tokens[1]}"
-            target = ROOT / "skills" / match["skill"] / "scripts" / match["file"]
+            target = (
+                ROOT
+                / "skills"
+                / match["skill"].lower().replace("_", "-")
+                / "scripts"
+                / match["file"]
+            )
             assert target.resolve().is_relative_to(ROOT.resolve()) and target.is_file(), (
                 f"missing co-shipped script: {target}"
             )
@@ -57,7 +64,8 @@ def test_skill_command_blocks_point_at_real_scripts() -> None:
         'python3 "$ROOT/scripts/tessie-read.py" state',
         "python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-read.py "
         "state || python3 /tmp/fallback.py",
-        "python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/missing.py",
+        'python3 "${TESSIE_OPS_ROOT}/scripts/missing.py"',
+        'python3 "${TESSIE_OPS_ROOT}/scripts/tessie-read.py" state || python3 /tmp/fallback.py',
     ],
 )
 def test_unapproved_added_script_invocations_are_not_silently_ignored(command):

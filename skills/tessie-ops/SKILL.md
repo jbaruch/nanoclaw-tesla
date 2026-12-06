@@ -7,6 +7,8 @@ description: "Reads and controls the owner's Tesla vehicles through the Tessie R
 
 This skill is an action router — pick the step that matches the user's intent and execute only that step. Do not run other steps; do not parallelize.
 
+Resolve `TESSIE_OPS_ROOT` from the loaded `SKILL.md` of each corresponding `jbaruch/nanoclaw-tesla` skill in the same install channel. Replace each root placeholder with the verified absolute directory and retain the quotes. If a required skill or script is missing, report it and stop. Do not fall back to a copy from another channel.
+
 Dynamic arguments use the co-shipped `scripts/tessie-argv.py` encoded input contract.
 Use a structured file-write tool to write each step's JSON `{script, argv}` to
 `/tmp/tessie-argv-input.json` in this chat's container. Run the co-shipped encoder
@@ -27,7 +29,7 @@ Follow the Required Read in `rules/vehicle-allowlist.md`.
 Use when the user asks which vehicles are available. Finish here.
 
 ```bash
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-vehicles.py
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-vehicles.py"
 ```
 
 The host returns admitted vehicles only. An owner may add `--include-denied` for client-side explanations within that projection. Contract: `scripts/tessie-vehicles.py` docstring.
@@ -37,9 +39,9 @@ The host returns admitted vehicles only. An owner may add `--include-denied` for
 Use when the user asks about the setup or why a vehicle is refused. Finish here.
 
 ```bash
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-allowlist.py show
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py --encode /tmp/tessie-argv-input.json
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py <BASE64URL>
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-allowlist.py" show
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" --encode /tmp/tessie-argv-input.json
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 ```
 
 Encoded input: `script: "tessie-allowlist"`, `argv: ["resolve", "--vehicle", alias]`. Every argv value is a string.
@@ -51,8 +53,8 @@ Only the host owner edits the protected policy (`docs/setup.md`). Agent state an
 Use for battery, charging, climate, locks, tires, firmware alerts, idle drain or drive history. Finish here.
 
 ```bash
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py --encode /tmp/tessie-argv-input.json
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py <BASE64URL>
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" --encode /tmp/tessie-argv-input.json
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 ```
 
 Encoded input: `script: "tessie-read"`, `argv: [kind, "--vehicle", alias]`. Every argv value is a string.
@@ -64,8 +66,8 @@ Encoded input: `script: "tessie-read"`, `argv: [kind, "--vehicle", alias]`. Ever
 Use only in an owner chat and only when the user asks where the car is. Finish here.
 
 ```bash
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py --encode /tmp/tessie-argv-input.json
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py <BASE64URL>
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" --encode /tmp/tessie-argv-input.json
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 ```
 
 Encoded input: `script: "tessie-read"`, `argv: ["location", "--include-location", "--vehicle", alias]`. Every argv value is a string.
@@ -77,8 +79,8 @@ Follow `rules/location-privacy.md`: never repeat coordinates or addresses outsid
 Use when an owner asks who can drive the vehicle. Finish here.
 
 ```bash
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py --encode /tmp/tessie-argv-input.json
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py <BASE64URL>
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" --encode /tmp/tessie-argv-input.json
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 ```
 
 Encoded input: `script: "tessie-read"`, `argv: ["drivers", "--vehicle", alias]`. Every argv value is a string.
@@ -90,8 +92,8 @@ Drivers are owner-only. Exit 4 is final; report it and stop.
 Use for every control request, before Step 7. Show the user the plan.
 
 ```bash
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py --encode /tmp/tessie-argv-input.json
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py <BASE64URL>
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" --encode /tmp/tessie-argv-input.json
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 ```
 
 Encoded input: `script: "tessie-command"`, `argv: [action, "--vehicle", alias, "--dry-run"] plus the action parameters`. Every argv value is a string.
@@ -101,8 +103,8 @@ Encoded input: `script: "tessie-command"`, `argv: [action, "--vehicle", alias, "
 ## Step 7 — Run A Control
 
 ```bash
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py --encode /tmp/tessie-argv-input.json
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py <BASE64URL>
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" --encode /tmp/tessie-argv-input.json
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 ```
 
 Encoded input: `script: "tessie-command"`, `argv: [action, "--vehicle", alias, "--confirm", confirm_with] plus the same action parameters`. Every argv value is a string.
@@ -121,8 +123,8 @@ Never retry on your own. Finish here.
 Use when the user asks whether an earlier control took effect. Finish here.
 
 ```bash
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py --encode /tmp/tessie-argv-input.json
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py <BASE64URL>
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" --encode /tmp/tessie-argv-input.json
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 ```
 
 Encoded input: `script: "tessie-confirm"`, `argv: [action, "--since", sent_at_epoch, "--vehicle", alias] plus any required temperature/percent`. Every argv value is a string.
@@ -137,8 +139,8 @@ original request already authorizes those drive IDs, tag and vehicle. Otherwise
 finish here and wait for the missing authorization.
 
 ```bash
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py --encode /tmp/tessie-argv-input.json
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py <BASE64URL>
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" --encode /tmp/tessie-argv-input.json
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 ```
 
 Encoded input: `script: "tessie-command"`, `argv: ["set_drive_tag", "--drives", ids, "--tag", tag, "--vehicle", alias, "--dry-run"]`. Every argv value is a string.
@@ -149,8 +151,8 @@ Use after the preview has been shown and the user's request authorizes those
 drive IDs, tag and vehicle. Pass the exact `confirm_with` phrase from the plan.
 
 ```bash
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py --encode /tmp/tessie-argv-input.json
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-argv.py <BASE64URL>
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" --encode /tmp/tessie-argv-input.json
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 ```
 
 Encoded input: `script: "tessie-command"`, `argv: ["set_drive_tag", "--drives", ids, "--tag", tag, "--vehicle", alias, "--confirm", confirm_with]`. Every argv value is a string.
@@ -164,7 +166,7 @@ Use on request or from an owner-authorized monthly task. Read
 the single monthly ambiguity batch. This step may use Steps 9–10 for tagging.
 
 ```bash
-python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-mileage.py /tmp/tessie-mileage-input.json --include-location
+python3 "${TESSIE_OPS_ROOT}/scripts/tessie-mileage.py" /tmp/tessie-mileage-input.json --include-location
 ```
 
 Keep the returned CSV and summary in the owner chat. Report tag outcomes

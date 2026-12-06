@@ -1,7 +1,5 @@
 # nanoclaw-tesla
 
-[![tessl](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.tessl.io%2Fv1%2Fbadges%2Fjbaruch%2Fnanoclaw-tesla)](https://tessl.io/registry/jbaruch/nanoclaw-tesla)
-
 A NanoClaw overlay plugin that reads and controls Tesla vehicles through the [Tessie](https://developer.tessie.com/llms.txt) REST API. Everything the agent does is a deterministic script: the model picks the script and words the result, it does not drive the API call by call.
 
 ## Status
@@ -41,7 +39,9 @@ Merged source is not an installed plugin and a passing test suite is not a live 
 
 ## Install
 
-Install the published provider with `tessl install jbaruch/nanoclaw-tesla`.
+For an ACR-managed checkout, use `acr install github:jbaruch/nanoclaw-tesla` after the ACR release is published. This does not enable vehicle access or change a running overlay.
+
+For NanoClaw deployments still using Tessl, the legacy installation is `tessl install jbaruch/nanoclaw-tesla`.
 
 The overlay loads per chat through `containerConfig.additionalTiles` with the bare name `nanoclaw-tesla`, on a protected owner-authorized chat, including the existing owner main chat. Token, allowlist, install and verification steps are in `docs/setup.md`; the supported commands and their limits are in `docs/command-surface.md`.
 

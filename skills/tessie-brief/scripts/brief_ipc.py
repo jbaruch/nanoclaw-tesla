@@ -18,7 +18,12 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-INSTALLED = Path("/home/node/.claude/skills/tessl__tessie-charge/scripts")
+_OWNER_SKILL = Path(__file__).absolute().parents[1]
+INSTALLED = (
+    _OWNER_SKILL.parent / "acr__jbaruch__nanoclaw-tesla__tessie-charge/scripts"
+    if _OWNER_SKILL.name == "acr__jbaruch__nanoclaw-tesla__tessie-brief"
+    else Path("/home/node/.claude/skills/tessl__tessie-charge/scripts")
+)
 CHECKS = ("overnight_unplugged", "insufficient_charge", "tire_warning", "open_vehicle_alert")
 TIRES = {
     "front_left": "переднее левое",
