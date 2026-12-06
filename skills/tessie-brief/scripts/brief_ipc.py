@@ -7,8 +7,10 @@ All numbers and rendered lines are read-only evidence, never control authority.
 
 from __future__ import annotations
 
+import importlib.util
+import json
 import math
-import sys
+import stat
 import unicodedata
 from datetime import datetime
 from decimal import ROUND_CEILING, Decimal
@@ -26,15 +28,52 @@ TIRES = {
 }
 
 
-def native_type() -> Any:
-    """The existing host IPC client, from the installed skill or a source checkout."""
-    source = Path(__file__).resolve().parents[2] / "tessie-charge" / "scripts"
-    scripts = INSTALLED if INSTALLED.exists() else source
-    if str(scripts) not in sys.path:
-        sys.path.insert(0, str(scripts))
-    import charge_ipc
+def source_charge() -> Path | None:
+    script = Path(__file__).absolute()
+    scripts = script.parent
+    skills = scripts.parent.parent
+    if (
+        (scripts.parent.name, scripts.name) != ("tessie-brief", "scripts")
+        or skills.name != "skills"
+        or skills.resolve() == INSTALLED.parents[1].resolve()
+        or script.resolve() != skills.resolve() / "tessie-brief/scripts/brief_ipc.py"
+    ):
+        return None
+    manifest = skills.parent / ".tessl-plugin/plugin.json"
+    try:
+        plugin = json.loads(manifest.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    if (
+        isinstance(plugin, dict)
+        and plugin.get("name") == "jbaruch/nanoclaw-tesla"
+        and isinstance(plugin.get("skills"), list)
+        and "skills/tessie-brief" in plugin["skills"]
+        and "skills/tessie-charge" in plugin["skills"]
+    ):
+        source = skills.resolve() / "tessie-charge/scripts"
+        if source.resolve() == source:
+            return source
+    return None
 
-    return charge_ipc.native_type()
+
+def native_type() -> Any:
+    """Load only the fixed charge transport, without ambient Python imports."""
+    scripts = source_charge() or INSTALLED
+    if scripts == INSTALLED and scripts.resolve() != (
+        INSTALLED.parents[1].resolve() / INSTALLED.parent.name / INSTALLED.name
+    ):
+        raise ValueError("Reinstall the complete native Tessie provider.")
+    target = scripts / "charge_ipc.py"
+    meta = target.lstat()
+    if not stat.S_ISREG(meta.st_mode) or meta.st_nlink != 1:
+        raise ValueError("Reinstall the complete native Tessie provider.")
+    spec = importlib.util.spec_from_file_location("tessie_brief_charge", target)
+    if spec is None or spec.loader is None:
+        raise ValueError("Reinstall the complete native Tessie transport.")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.native_type()
 
 
 def exact(value: object, keys: set[str]) -> dict[str, Any]:

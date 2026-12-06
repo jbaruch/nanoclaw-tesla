@@ -2,6 +2,12 @@
 
 Contract: tessie-morning-brief-consumer-v1
 
+The provider is `jbaruch/nanoclaw-tesla`. The authored scope is
+`skills/tessie-brief/` and the optional `jbaruch/nanoclaw-admin` morning-brief
+source that consumes it. Before producing or using summary output, read this
+complete reference in the installed provider. Its full text binds. If it is
+missing or unreadable, stop.
+
 Host owner: `jbaruch/nanoclaw` `src/host-plugins/tessie-brief/`. Read the full
 installed `skills/host-contracts/references/tessie-morning-brief.md` before source
 or runtime maintenance. `tessie_brief_request` is a separate schema1 fixed
@@ -10,8 +16,11 @@ The actual unique Telegram Main source and protected Tessie owner are required.
 Current dynamic non-archived vehicles are resolved by the existing broker.
 No consumer file, output, environment or successful estimate grants authority.
 
-The fixed script loads the same-provider `tessie-charge/scripts/charge_ipc.py`,
-which loads the co-shipped native `tessie-ops` transport. Installed prefixed skills
+The fixed executable is `skills/tessie-brief/scripts/tessie-brief.py`. It takes
+no arguments and loads the same-provider `skills/tessie-charge/scripts/charge_ipc.py`,
+which loads `skills/tessie-ops/scripts/tessie_native.py` and its co-shipped
+`skills/tessie-ops/scripts/tessie_core.py` dependency. Use only this fixed native
+summary. Never run a charging poll or control to complete it. Installed prefixed skills
 never search an unprefixed neighbor. Missing or incomplete closure refuses;
 there is no direct HTTP or local policy fallback. One request is submitted,
 with no automatic retry. The host owns cached Tessie reads, native home clock
@@ -19,7 +28,12 @@ and today's maintained drive metadata/energy estimation. It never wakes a car,
 creates a command/notice intent, changes enrollment, registers a cadence or sends
 a vehicle notice. IPC request/reply transport files are the sole consumer writes.
 
-The script returns exact `{wake_agent:false,data}`. Data schema1 contains
+Exit 0 returns exactly `{wake_agent:false,data}`. Exit 1 emits fixed stderr and
+no stdout. The co-shipped pure validator `project(value)` in
+`skills/tessie-brief/scripts/brief_ipc.py` accepts the Host schema1 data object
+without `lines`, validates all fields and returns that object plus canonical
+literal `lines`. Invalid input raises `ValueError` or an unknown-zone error,
+without provider I/O. Data schema1 contains
 `schema_version`, home `day`, `home_timezone`, UTC `observed_at`,
 `checked_vehicles`, `coverage`, `uncovered_sources`, complete `vehicles`, and
 literal deterministic `lines`. Each vehicle has exactly `alias`, `alerts` and
@@ -29,6 +43,7 @@ before emitting any line. It carries no VIN, precise location, saved-home label,
 Calendar identity/body, credential or provider error prose.
 
 One line combines every proved requested condition for one affected vehicle.
+Render proved lines separately from unknown coverage.
 No line is emitted for a clear or unknown check. Stored overnight observations
 are explicitly labelled as such; their bounded temporal coverage cannot prove
 unobservable events between samples. Today-energy estimates remain conditional,
