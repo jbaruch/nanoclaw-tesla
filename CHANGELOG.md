@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.22 — 2026-12-06
+
+- Reject missing installed running-late transport (#45)
+
 ## 0.5.21 — 2026-12-06
 
 - docs(tessie): keep the vehicle brief contract with its skill (#44)
