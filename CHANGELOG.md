@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.24 — 2026-12-06
+
+- docs: retire redundant Tesla skill-root rule (#47)
+
 ## 0.5.23 — 2026-12-06
 
 - docs(tessie): keep charge and late contracts in skill references (#46)
