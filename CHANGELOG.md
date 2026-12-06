@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.20 — 2026-12-06
+
+- docs(tessie): load vehicle inventory details on demand (#43)
+
 ## 0.5.19 — 2026-12-06
 
 - Keep the literal argv contract with the Tessie adapter (#42)
