@@ -16,8 +16,6 @@
     "rules/location-privacy.md",
     "rules/command-authorization.md",
     "rules/nanoclaw-skill-root.md",
-    "rules/provider-identity.md",
-    "rules/running-late-approval.md",
-    "rules/calendar-charge-policy.md"
+    "rules/provider-identity.md"
   ]
 }
