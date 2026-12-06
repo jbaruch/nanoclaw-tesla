@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.21 — 2026-12-06
+
+- docs(tessie): keep the vehicle brief contract with its skill (#44)
+
 ## 0.5.20 — 2026-12-06
 
 - docs(tessie): load vehicle inventory details on demand (#43)
