@@ -180,6 +180,20 @@ def test_native_install_incomplete_refuses_developer_fallback(tmp_path, monkeypa
         late_ipc.native_type()
 
 
+def test_installed_skill_refuses_fallback_when_prefixed_provider_is_absent(tmp_path, monkeypatch):
+    skills = tmp_path / "skills"
+    monkeypatch.setattr(
+        late_ipc,
+        "__file__",
+        str(skills / "tessl__tessie-running-late" / "scripts" / "late_ipc.py"),
+    )
+    monkeypatch.setattr(late_ipc, "OPS", skills / "tessl__tessie-ops" / "scripts")
+    # Keep the real development transport present. Only a checkout may use it.
+    assert (late_ipc.DEV_OPS / "tessie_native.py").is_file()
+    with pytest.raises(ValueError, match="Reinstall"):
+        late_ipc.native_type()
+
+
 def test_literal_adapter_resolves_only_new_co_shipped_target():
     import base64
 

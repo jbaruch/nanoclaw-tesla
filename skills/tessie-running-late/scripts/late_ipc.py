@@ -15,7 +15,11 @@ DEV_OPS = Path(__file__).resolve().parents[2] / "tessie-ops" / "scripts"
 
 
 def native_type() -> Any:
-    directory = OPS if OPS.parent.exists() or OPS.parent.is_symlink() else DEV_OPS
+    owner = Path(__file__).absolute().parents[1]
+    source_checkout = owner.name == "tessie-running-late" and owner.parent.name == "skills"
+    directory = (
+        DEV_OPS if source_checkout and not (OPS.parent.exists() or OPS.parent.is_symlink()) else OPS
+    )
     target = directory / "tessie_native.py"
     if not target.is_file() or not (directory / "tessie_core.py").is_file():
         raise ValueError(
