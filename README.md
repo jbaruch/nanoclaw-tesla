@@ -26,14 +26,13 @@ Merged source is not an installed plugin and a passing test suite is not a live 
 | `tessie-ops` | Action router: list vehicles, inspect the allowlist, read state, read location, preview and run controls, confirm state, tag drives |
 | `tessie-charge` | Native next-day charge planning, private status and reusable measured departure estimates; cadence remains unenrolled |
 | `tessie-running-late` | Event-specific approval, native three-minute polling and a shared two-message limit across owner and approved recipient |
-| `tessie-brief` | Read-only deterministic vehicle lines for morning gather; explicit unknown coverage, no vehicle wake or controls |
+| `tessie-brief` | Read-only deterministic vehicle lines for morning gather, with explicit unknown coverage and no vehicle wake or controls. Callers must read the [vehicle brief host contract](skills/tessie-brief/references/host-contract.md). |
 | `tessie-watch` | Daily precheck that wakes the agent only for a low unplugged battery, a credential or API failure, or unreadable state |
 
 ## Rules
 
 | Rule | Purpose |
 | --- | --- |
-| `rules/vehicle-brief-policy.md` | Fixed cached vehicle evidence, literal brief lines and explicit unknown coverage |
 | `rules/calendar-charge-policy.md` | Native standing owner enrollment, retained baseline/uncertainty and one evening notice |
 | `rules/running-late-approval.md` | Native per-event delegation, fixed host transport and the shared delivery budget |
 | `rules/tessie-credentials.md` | The token lives in the vault; the agent never holds, requests or prints it |

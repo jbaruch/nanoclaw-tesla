@@ -9,9 +9,9 @@ Process steps in order. Do not skip ahead.
 
 ## Step 1 — Read the source contract
 
-Read the complete contract before interpreting the result:
-
-`skills/tessie-brief/references/host-contract.md`
+Read the complete [host contract](references/host-contract.md) in this installed
+provider before producing or using summary output. Its full text binds. If the
+reference is missing or unreadable, stop.
 
 It defines the supported evidence and missing coverage. Source publication is not
 native deployment, health proof, enrollment or permission for a vehicle effect.
