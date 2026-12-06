@@ -38,7 +38,6 @@ Merged source is not an installed plugin and a passing test suite is not a live 
 | `rules/provider-identity.md` | Provider namespace and declared surfaces remain consistent |
 | `rules/location-privacy.md` | Precise location stays in owner chats |
 | `rules/command-authorization.md` | Controls need an authorized chat, a named plan and a reported outcome |
-| `rules/nanoclaw-skill-root.md` | Command blocks use the container's skill root |
 
 ## Install
 

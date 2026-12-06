@@ -15,7 +15,6 @@
     "rules/vehicle-allowlist.md",
     "rules/location-privacy.md",
     "rules/command-authorization.md",
-    "rules/nanoclaw-skill-root.md",
     "rules/provider-identity.md"
   ]
 }
