@@ -29,7 +29,3 @@ description: Controls run only from authorized chats, name the vehicle and actio
 - Require state timestamps at or after actual host dispatch
 - Never retry an unconfirmed or uncertain control on your own
 - Never wake a vehicle to make a read fresher
-
-## Literal Arguments
-
-Do not interpolate dynamic values into shell source. Use the literal-argument path in `Skill(skill: "tessie-ops")`. Encoding grants no authority.
