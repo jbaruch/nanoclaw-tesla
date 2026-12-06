@@ -41,7 +41,7 @@ Merged source is not an installed plugin and a passing test suite is not a live 
 
 For an ACR-managed checkout, use `acr install github:jbaruch/nanoclaw-tesla` after the ACR release is published. This does not enable vehicle access or change a running overlay.
 
-For NanoClaw deployments still using Tessl, the legacy installation is `tessl install jbaruch/nanoclaw-tesla`.
+Use `tessl install jbaruch/nanoclaw-tesla` only while your deployment cannot consume ACR overlays. Migrate it to ACR when it supports those overlays.
 
 The overlay loads per chat through `containerConfig.additionalTiles` with the bare name `nanoclaw-tesla`, on a protected owner-authorized chat, including the existing owner main chat. Token, allowlist, install and verification steps are in `docs/setup.md`; the supported commands and their limits are in `docs/command-surface.md`.
 
