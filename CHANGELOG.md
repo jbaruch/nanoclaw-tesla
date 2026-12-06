@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.19 — 2026-12-06
+
+- Keep the literal argv contract with the Tessie adapter (#42)
+
 ## 0.5.17 — 2026-12-03
 
 - Declare explicit models for Tesla scheduled skills (#41)
