@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.5.25 — 2026-12-06
+## 0.5.25 — 2026-12-07
 
-- Publish the existing Tesla skills and rules to ACR alongside Tessl.
+- chore(deps): update jbaruch/coding-policy digest to 464ad35 (#49)
 
 ## 0.5.24 — 2026-12-06
 
