@@ -3,10 +3,10 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 
 [tool.ruff]
-# Lint and format every Python file the plugin ships (skills/) and its tests,
+# Lint and format shipped skills, tests and release helpers,
 # per `jbaruch/coding-policy: code-formatting`.
 src = ["tests", "skills/tessie-ops/scripts", "skills/tessie-watch/scripts", "skills/tessie-running-late/scripts", "skills/tessie-charge/scripts", "skills/tessie-brief/scripts"]
-include = ["tests/**/*.py", "skills/**/*.py"]
+include = ["tests/**/*.py", "skills/**/*.py", ".github/scripts/**/*.py"]
 line-length = 100
 
 [tool.ruff.lint]

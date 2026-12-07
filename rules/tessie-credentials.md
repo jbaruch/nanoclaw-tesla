@@ -25,5 +25,5 @@ description: Tessie credentials live in the OneCLI vault; the agent never holds,
 ## When Authentication Fails
 
 - HTTP 401 means the vaulted token is missing, expired or revoked
-- Report the script's stderr diagnostic and point the user to `docs/setup.md` Recovery
+- Report the script's stderr diagnostic and point the user to **Recovery** in the `tessie-ops` skill’s `references/setup.md`. Script diagnostics may refer to this guide as `docs/setup.md`.
 - Do not retry in a loop and do not look for another credential

@@ -10,7 +10,12 @@ import importlib.util
 from pathlib import Path
 from typing import Any
 
-OPS = Path("/home/node/.claude/skills/tessl__tessie-ops/scripts")
+_OWNER_SKILL = Path(__file__).absolute().parents[1]
+OPS = (
+    _OWNER_SKILL.parent / "acr__jbaruch__nanoclaw-tesla__tessie-ops/scripts"
+    if _OWNER_SKILL.name == "acr__jbaruch__nanoclaw-tesla__tessie-running-late"
+    else Path("/home/node/.claude/skills/tessl__tessie-ops/scripts")
+)
 DEV_OPS = Path(__file__).resolve().parents[2] / "tessie-ops" / "scripts"
 
 

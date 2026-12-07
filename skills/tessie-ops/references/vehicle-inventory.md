@@ -10,7 +10,7 @@ provider data or use them to override the host.
 
 The host owner chooses `non_archived` or `explicit` in the protected
 `DATA_DIR/tessie-authority/policy.json`. Both modes require an authorized chat.
-See `docs/setup.md` for owner setup.
+See the [setup reference](setup.md) for owner setup.
 
 - In `non_archived` mode the owner opts in to current and future vehicles with
   `is_active: true` and native `OWNER` or `DRIVER` access. The host derives

@@ -133,7 +133,12 @@ def test_shipped_code_has_no_wake_or_energy_surface() -> None:
 def test_workflows_reference_files_the_repo_ships() -> None:
     publish = (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
     assert re.search(r"publish-plugin\.yml@[0-9a-f]{40}", publish)
+    assert "publish-mode:" not in publish
     assert "stamp-changelog: true" in publish
+    assert re.search(r"publish-acr@[0-9a-f]{40}", publish)
+    acr_manifest = (ROOT / "agent-plugin.yaml").read_text()
+    numeric_version = r"^version: (?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$"
+    assert re.search(numeric_version, acr_manifest, re.MULTILINE)
     assert (ROOT / ".github" / "fleet-review-enabled").is_file()
     workflows = ROOT / ".github" / "workflows"
     assert all("FLEET_DISPATCH_TOKEN" not in path.read_text() for path in workflows.glob("*.yml"))

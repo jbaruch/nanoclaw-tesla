@@ -80,11 +80,16 @@ def decode_argv(token: str) -> tuple[Path, list[str]]:
     root = Path(__file__).resolve().parent
     if value["script"] in {"tessie-late", "tessie-charge"}:
         skill = "tessie-running-late" if value["script"] == "tessie-late" else "tessie-charge"
-        native = Path("/home/node/.claude/skills") / ("tessl__" + skill)
-        if native.exists() or native.is_symlink():
+        owner = Path(__file__).absolute().parents[1]
+        if owner.name == "acr__jbaruch__nanoclaw-tesla__tessie-ops":
+            root = owner.parent / ("acr__jbaruch__nanoclaw-tesla__" + skill) / "scripts"
+            if root.parent.is_symlink() or root.is_symlink():
+                raise ValueError("input")
+        elif (native := Path("/home/node/.claude/skills") / ("tessl__" + skill)).exists() or (
+            native.is_symlink()
+        ):
             root = native / "scripts"
         else:
-            owner = Path(__file__).absolute().parents[1]
             if not (owner.name == "tessie-ops" and owner.parent.name == "skills"):
                 raise ValueError("input")
             root = root.parents[1] / skill / "scripts"

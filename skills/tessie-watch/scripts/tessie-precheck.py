@@ -34,7 +34,12 @@ from typing import Any
 
 # Installed skill root inside the agent container; the dev-clone sibling is used
 # only when that mount is absent (unit tests, local runs).
-OPS_SCRIPTS_MOUNT = Path("/home/node/.claude/skills/tessl__tessie-ops/scripts")
+_OWNER_SKILL = Path(__file__).absolute().parents[1]
+OPS_SCRIPTS_MOUNT = (
+    _OWNER_SKILL.parent / "acr__jbaruch__nanoclaw-tesla__tessie-ops/scripts"
+    if _OWNER_SKILL.name == "acr__jbaruch__nanoclaw-tesla__tessie-watch"
+    else Path("/home/node/.claude/skills/tessl__tessie-ops/scripts")
+)
 OPS_SCRIPTS_DEV = Path(__file__).resolve().parents[2] / "tessie-ops" / "scripts"
 REQUIRED_OPS_SCRIPTS = ("tessie-vehicles.py", "tessie-read.py", "tessie-allowlist.py")
 
@@ -55,7 +60,10 @@ class WatchFailure(Exception):
 
 
 def ops_scripts_dir() -> Path:
-    directory = OPS_SCRIPTS_MOUNT if OPS_SCRIPTS_MOUNT.is_dir() else OPS_SCRIPTS_DEV
+    source_checkout = _OWNER_SKILL.name == "tessie-watch" and _OWNER_SKILL.parent.name == "skills"
+    directory = (
+        OPS_SCRIPTS_DEV if source_checkout and not OPS_SCRIPTS_MOUNT.is_dir() else OPS_SCRIPTS_MOUNT
+    )
     missing = [n for n in REQUIRED_OPS_SCRIPTS if not (directory / n).is_file()]
     if missing:
         raise WatchFailure(

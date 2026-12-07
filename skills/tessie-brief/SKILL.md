@@ -7,6 +7,8 @@ description: "Read a deterministic vehicle summary for the morning brief or an o
 
 Process steps in order. Do not skip ahead.
 
+Resolve `TESSIE_BRIEF_ROOT` from the loaded `SKILL.md` of each corresponding `jbaruch/nanoclaw-tesla` skill in the same install channel. Replace each root placeholder with the verified absolute directory and retain the quotes. If a required skill or script is missing, report it and stop. Do not fall back to a copy from another channel.
+
 ## Step 1 — Read the source contract
 
 Read the complete [host contract](references/host-contract.md) in this installed
@@ -20,7 +22,7 @@ Proceed immediately to Step 2.
 ## Step 2 — Collect the summary
 
 ```bash
-python3 /home/node/.claude/skills/tessl__tessie-brief/scripts/tessie-brief.py
+python3 "${TESSIE_BRIEF_ROOT}/scripts/tessie-brief.py"
 ```
 
 No arguments. The docstring of `skills/tessie-brief/scripts/tessie-brief.py`

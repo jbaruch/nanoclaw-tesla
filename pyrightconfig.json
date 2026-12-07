@@ -1,7 +1,8 @@
 {
   "include": [
     "skills",
-    "tests"
+    "tests",
+    ".github/scripts"
   ],
   "exclude": [
     "**/__pycache__",

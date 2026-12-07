@@ -1,14 +1,12 @@
 # nanoclaw-tesla
 
-[![tessl](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.tessl.io%2Fv1%2Fbadges%2Fjbaruch%2Fnanoclaw-tesla)](https://tessl.io/registry/jbaruch/nanoclaw-tesla)
-
 A NanoClaw overlay plugin that reads and controls Tesla vehicles through the [Tessie](https://developer.tessie.com/llms.txt) REST API. Everything the agent does is a deterministic script: the model picks the script and words the result, it does not drive the API call by call.
 
 ## Status
 
 This is the Tesla1 foundation ([issue #1](https://github.com/jbaruch/nanoclaw-tesla/issues/1)): the Tessie client, vehicle allowlist, chat authorization, cached reads, confirmed controls, a no-wake health check, packaging and CI. Calendar charging ([#2](https://github.com/jbaruch/nanoclaw-tesla/issues/2)) adds a protected standing-owner workflow and reusable measured-energy estimates; enrollment and native acceptance remain separate. The read-only vehicle morning summary ([#4](https://github.com/jbaruch/nanoclaw-tesla/issues/4)) integrates with the optional Admin gather source; generic firmware-active coverage and native acceptance remain open. Tesla3/5/6 remain separate work. Running-late ([#7](https://github.com/jbaruch/nanoclaw-tesla/issues/7)) adds the event-bound consumer and protected host companion; source publication still requires installed authority and actual native acceptance. Solar and Powerwall ([#8](https://github.com/jbaruch/nanoclaw-tesla/issues/8)) stays deferred.
 
-Merged source is not an installed plugin and a passing test suite is not a live smoke test; see `docs/setup.md` for the owner steps that remain.
+Merged source is not an installed plugin and a passing test suite is not a live smoke test; see the [setup reference](skills/tessie-ops/references/setup.md) for the owner steps that remain.
 
 ## What it guarantees
 
@@ -41,9 +39,18 @@ Merged source is not an installed plugin and a passing test suite is not a live 
 
 ## Install
 
-Install the published provider with `tessl install jbaruch/nanoclaw-tesla`.
+After the ACR release is published, run both commands from the ACR-managed checkout:
 
-The overlay loads per chat through `containerConfig.additionalTiles` with the bare name `nanoclaw-tesla`, on a protected owner-authorized chat, including the existing owner main chat. Token, allowlist, install and verification steps are in `docs/setup.md`; the supported commands and their limits are in `docs/command-surface.md`.
+```bash
+acr install github:jbaruch/nanoclaw-tesla
+acr realize
+```
+
+Install records the dependency. Realize writes its artifacts into the selected agents' native layouts. Neither step enables vehicle access or changes a running overlay.
+
+Use `tessl install jbaruch/nanoclaw-tesla` only while your deployment cannot consume ACR overlays. Migrate it to ACR when it supports those overlays.
+
+The overlay loads per chat through `containerConfig.additionalTiles` with the bare name `nanoclaw-tesla`, on a protected owner-authorized chat, including the existing owner main chat. Token, allowlist, install and verification steps are in the [setup reference](skills/tessie-ops/references/setup.md). See the [command surface](skills/tessie-ops/references/command-surface.md) for supported commands and their limits.
 
 ## Development
 
@@ -51,7 +58,8 @@ The overlay loads per chat through `containerConfig.additionalTiles` with the ba
 python3 -m venv .venv && . .venv/bin/activate
 python -m pip install --require-hashes -r requirements-dev.lock
 python -m pre_commit install
-python -m ruff check tests skills && python -m ruff format --check tests skills
+python -m ruff check tests skills .github/scripts
+python -m ruff format --check tests skills .github/scripts
 python -m pyright
 python -m pytest
 ```
@@ -61,6 +69,14 @@ The normal commit hook runs pinned Gitleaks source through pre-commit 4.7.0. Kee
 Tests use synthetic VINs, a frozen clock and a fake transport; nothing reaches Tessie. `requirements-dev.lock` is compiled from `requirements-dev.txt` with `uv pip compile requirements-dev.txt --python-version 3.11 --generate-hashes -o requirements-dev.lock`.
 
 The owner enrolls this repository in the existing central review GitHub App. Publication uses the repository `TESSL_TOKEN` secret; never create a broad review token or store CI credentials in `.env`.
+
+Tessl continues to auto-bump and stamp `CHANGELOG.md`. ACR publishes
+independently from the exact `main` push that raises `agent-plugin.yaml`'s
+top-level version in a reviewed release change. Choose an unused version above
+both the current manifest and the latest ACR release. Do not manually bump
+Tessl's manifest for an ACR-only release. Introducing the ACR manifest sets a
+baseline, and dispatches, Tessl bookkeeping and ordinary same-version pushes do
+not release to ACR.
 
 The development `jbaruch/coding-policy` dependency pins 0.5.10. This new provider
 is outside the host contract’s enumerated floating-manifest set. No committed

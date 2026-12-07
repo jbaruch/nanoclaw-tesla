@@ -29,10 +29,10 @@ jobs:
 
       # Lint runs before tests per `jbaruch/coding-policy: code-formatting`.
       - name: Format (ruff)
-        run: python -m ruff format --check tests/ skills/
+        run: python -m ruff format --check tests/ skills/ .github/scripts/
 
       - name: Lint (ruff)
-        run: python -m ruff check tests/ skills/
+        run: python -m ruff check tests/ skills/ .github/scripts/
 
       # Language diagnostics gate per `jbaruch/coding-policy: language-diagnostics`:
       # pyright must report zero findings before pytest runs.
