@@ -46,7 +46,7 @@ python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 
 Encoded input: `script: "tessie-allowlist"`, `argv: ["resolve", "--vehicle", alias]`. Every argv value is a string.
 
-Only the host owner edits the protected policy (`docs/setup.md`). Agent state and role variables grant nothing.
+Only the host owner edits the protected policy ([setup reference](references/setup.md)). Agent state and role variables grant nothing.
 
 ## Step 3 — Read Vehicle State
 

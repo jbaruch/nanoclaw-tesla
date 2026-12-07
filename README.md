@@ -6,7 +6,7 @@ A NanoClaw overlay plugin that reads and controls Tesla vehicles through the [Te
 
 This is the Tesla1 foundation ([issue #1](https://github.com/jbaruch/nanoclaw-tesla/issues/1)): the Tessie client, vehicle allowlist, chat authorization, cached reads, confirmed controls, a no-wake health check, packaging and CI. Calendar charging ([#2](https://github.com/jbaruch/nanoclaw-tesla/issues/2)) adds a protected standing-owner workflow and reusable measured-energy estimates; enrollment and native acceptance remain separate. The read-only vehicle morning summary ([#4](https://github.com/jbaruch/nanoclaw-tesla/issues/4)) integrates with the optional Admin gather source; generic firmware-active coverage and native acceptance remain open. Tesla3/5/6 remain separate work. Running-late ([#7](https://github.com/jbaruch/nanoclaw-tesla/issues/7)) adds the event-bound consumer and protected host companion; source publication still requires installed authority and actual native acceptance. Solar and Powerwall ([#8](https://github.com/jbaruch/nanoclaw-tesla/issues/8)) stays deferred.
 
-Merged source is not an installed plugin and a passing test suite is not a live smoke test; see `docs/setup.md` for the owner steps that remain.
+Merged source is not an installed plugin and a passing test suite is not a live smoke test; see the [setup reference](skills/tessie-ops/references/setup.md) for the owner steps that remain.
 
 ## What it guarantees
 
@@ -39,11 +39,18 @@ Merged source is not an installed plugin and a passing test suite is not a live 
 
 ## Install
 
-For an ACR-managed checkout, use `acr install github:jbaruch/nanoclaw-tesla` after the ACR release is published. This does not enable vehicle access or change a running overlay.
+After the ACR release is published, run both commands from the ACR-managed checkout:
+
+```bash
+acr install github:jbaruch/nanoclaw-tesla
+acr realize
+```
+
+Install records the dependency. Realize writes its artifacts into the selected agents' native layouts. Neither step enables vehicle access or changes a running overlay.
 
 Use `tessl install jbaruch/nanoclaw-tesla` only while your deployment cannot consume ACR overlays. Migrate it to ACR when it supports those overlays.
 
-The overlay loads per chat through `containerConfig.additionalTiles` with the bare name `nanoclaw-tesla`, on a protected owner-authorized chat, including the existing owner main chat. Token, allowlist, install and verification steps are in `docs/setup.md`; the supported commands and their limits are in `docs/command-surface.md`.
+The overlay loads per chat through `containerConfig.additionalTiles` with the bare name `nanoclaw-tesla`, on a protected owner-authorized chat, including the existing owner main chat. Token, allowlist, install and verification steps are in the [setup reference](skills/tessie-ops/references/setup.md). See the [command surface](skills/tessie-ops/references/command-surface.md) for supported commands and their limits.
 
 ## Development
 
