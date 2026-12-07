@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.25 — 2026-12-07
+
+- chore(deps): update jbaruch/coding-policy digest to 464ad35 (#49)
+
 ## 0.5.24 — 2026-12-06
 
 - docs: retire redundant Tesla skill-root rule (#47)
