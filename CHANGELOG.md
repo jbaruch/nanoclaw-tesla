@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.27 — 2026-12-07
+
+- Publish Tesla ACR v0.5.26 (#50)
+
 ## 0.5.26 — 2026-12-07
 
 - ci: publish Tesla skills through ACR alongside Tessl (#48)
