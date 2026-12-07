@@ -1,6 +1,6 @@
 {
   "name": "jbaruch/nanoclaw-tesla",
-  "version": "0.5.26",
+  "version": "0.5.27",
   "description": "Deterministic Tessie vehicle reads, confirmed controls and health checks through protected dynamic vehicle policy and the existing OneCLI gateway.",
   "private": false,
   "skills": [
