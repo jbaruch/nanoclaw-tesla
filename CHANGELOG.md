@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.29 — 2026-12-21
+
+- docs(tessie-ops): scope the status-probe note to tessie-read (#54)
+
 ## 0.5.28 — 2026-12-21
 
 - fix(mileage): cut wasted Tessie requests in the monthly export (#53)
