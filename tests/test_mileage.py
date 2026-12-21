@@ -772,6 +772,32 @@ def test_month_with_no_trips_or_stays_makes_no_fleet_requests(tmp_path):
     assert transport.calls == []
 
 
+def test_empty_month_on_native_path_makes_no_broker_requests(tmp_path):
+    from tessie_cli import Runtime
+    from tessie_core import TessieClient
+    from tessie_native import NativeIPC, NativeTransport
+
+    class RecordingIPC(NativeIPC):
+        calls: list = []
+
+        def call(self, payload, timeout):
+            self.calls.append(payload)
+            raise AssertionError("empty month must not reach the host broker")
+
+    ipc = RecordingIPC()
+    ipc.calls = []
+    out = io.StringIO()
+    rt = Runtime(client=TessieClient(NativeTransport(ipc)), out=out, err=io.StringIO())
+    data = sources()
+    data.update(bookings=[], airport_centers={}, tripit={})
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps(data))
+    assert mileage.main([str(path)], runtime=rt) == 0
+    result = json.loads(out.getvalue())
+    assert result["business"] == [] and result["ambiguous"] == []
+    assert ipc.calls == []
+
+
 def test_full_indivisible_history_window_fails_without_partial_csv(tmp_path):
     rows = [dict(round_trip()[0], id=50000 + i) for i in range(100)]
     code, result, err, _ = execute(tmp_path, sources(), rows)
