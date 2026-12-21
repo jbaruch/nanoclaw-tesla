@@ -713,24 +713,116 @@ def test_large_history_fits_broker_cap_and_preserves_old_competitors(tmp_path, c
     assert all(c["method"] == "GET" for c in transport.calls)
 
 
+def fleet_paths(transport):
+    return [call["path"] for call in transport.calls]
+
+
+def test_old_unrelated_drives_cost_history_reads_only(tmp_path):
+    old = [
+        drive(
+            30000 + i,
+            (datetime.fromisoformat("2015-01-01T09:00:00-06:00") + timedelta(days=i)).isoformat(),
+            (datetime.fromisoformat("2015-01-01T09:30:00-06:00") + timedelta(days=i)).isoformat(),
+            "Home",
+            "Personal errand",
+        )
+        for i in range(200)
+    ]
+    code, result, err, transport = execute(tmp_path, sources(), old + round_trip())
+    assert code == 0 and not err and result is not None
+    assert [r["drive_id"] for r in result["business"]] == [10001, 10002]
+    paths = fleet_paths(transport)
+    assert not any(path.endswith("/status") for path in paths)
+    assert len(paths) == 19, paths
+
+
+def test_boundary_competitor_regression_makes_no_status_reads(tmp_path):
+    data = sources()
+    data["month"] = "2025-11"
+    rows = [
+        drive(
+            10001,
+            "2025-10-31T23:30:00-05:00",
+            "2025-11-01T00:45:00-05:00",
+            "Home",
+            "Nashville International Airport",
+        ),
+        drive(
+            10002,
+            "2025-11-01T06:05:00-05:00",
+            "2025-11-01T06:20:00-05:00",
+            "Home",
+            "Nashville International Airport",
+        ),
+    ]
+    data["tripit"]["AirObject"][0]["Segment"][0]["StartDateTime"]["time"] = "06:30:00"
+    code, result, err, transport = execute(tmp_path, data, rows[:1], second=rows[1:])
+    assert code == 0 and not err and result is not None
+    assert [r["drive_id"] for r in result["ambiguous"]] == [10002]
+    # One inventory read plus one history read per vehicle; was five with status probes.
+    assert len(fleet_paths(transport)) == 3
+
+
+def test_month_with_no_trips_or_stays_makes_no_fleet_requests(tmp_path):
+    data = sources()
+    data.update(bookings=[], airport_centers={}, tripit={})
+    code, result, err, transport = execute(tmp_path, data, round_trip())
+    assert code == 0 and not err and result is not None
+    assert result["business"] == [] and result["ambiguous"] == []
+    assert transport.calls == []
+
+
+def test_empty_month_on_native_path_makes_no_broker_requests(tmp_path):
+    from tessie_cli import Runtime
+    from tessie_core import TessieClient
+    from tessie_native import NativeIPC, NativeTransport
+
+    class RecordingIPC(NativeIPC):
+        calls: list = []
+
+        def call(self, payload, timeout):
+            self.calls.append(payload)
+            raise AssertionError("empty month must not reach the host broker")
+
+    ipc = RecordingIPC()
+    ipc.calls = []
+    out = io.StringIO()
+    rt = Runtime(client=TessieClient(NativeTransport(ipc)), out=out, err=io.StringIO())
+    data = sources()
+    data.update(bookings=[], airport_centers={}, tripit={})
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps(data))
+    assert mileage.main([str(path)], runtime=rt) == 0
+    result = json.loads(out.getvalue())
+    assert result["business"] == [] and result["ambiguous"] == []
+    assert ipc.calls == []
+
+
 def test_full_indivisible_history_window_fails_without_partial_csv(tmp_path):
     rows = [dict(round_trip()[0], id=50000 + i) for i in range(100)]
     code, result, err, _ = execute(tmp_path, sources(), rows)
     assert code == 1 and result is None and "Cannot build mileage report" in err
 
 
-def test_later_history_window_failure_discards_partial_report(tmp_path, monkeypatch):
-    original = mileage.read_vehicle
-
-    def failing_read(*args, **kwargs):
-        if kwargs["query"]["from"] > 0:
-            raise mileage.TessieError("Refresh Tessie history after provider failure")
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(mileage, "read_vehicle", failing_read)
+def test_later_history_window_failure_discards_partial_report(tmp_path):
     rows = [dict(round_trip()[0], id=50000 + i) for i in range(100)]
-    code, result, err, _ = execute(tmp_path, sources(), rows)
-    assert code == 1 and result is None and "Refresh Tessie history" in err
+    inventory = inventory_payload()
+    inventory["results"] = [row for row in inventory["results"] if row["vin"] == RUSTLER]
+    transport = FakeTransport(
+        {
+            ("GET", "/vehicles"): json_response(inventory),
+            ("GET", f"/{RUSTLER}/drives"): [
+                json_response({"results": rows}),
+                json_response({"results": []}),
+                json_response({"error": "unavailable"}, 503),
+            ],
+        }
+    )
+    rt, out, err = make_runtime(tmp_path, transport)
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps(sources()))
+    assert mileage.main([str(path), "--include-location"], runtime=rt) == 1
+    assert out.getvalue() == "" and "503" in err.getvalue()
 
 
 @pytest.mark.parametrize("month,expected", [("2025-10", 10001), ("2025-11", 10002)])

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an owner-only monthly work-mileage CSV from cached Tessie drives.
+"""Build a monthly work-mileage CSV from cached Tessie drives.
 
 Usage: tessie-mileage.py INPUT_JSON --include-location
 INPUT_JSON contains month (YYYY-MM), timezone (IANA), airport_centers (IATA code
@@ -46,10 +46,14 @@ tags require confirmation. Timing alone never adds drives to the batch. Exact
 owner-confirmed drives during a closed trip can still be included in the CSV.
 Location labels are for display only. Coordinates are not returned.
 
-Reads all eligible vehicles via the existing host broker. Tessie defaults to
-miles; odometer_distance is used without conversion. Local drive start dates
-select the exported month, after checking competitors across the matched work
-trips. Read history from epoch through the report and transfer windows, including
+With no work trips or hotel stays, a valid input yields an empty report without
+loading host policy, checking the owner chat or flag, or calling Tessie.
+Reports that read vehicle history require an owner chat and --include-location.
+They read eligible vehicles' cached history through the host broker without a
+status probe. Tessie defaults to miles. The report uses odometer_distance as
+provided. Local drive start dates select the exported month after checking
+competitors across the matched work trips. Read history from epoch through the
+report and transfer windows, including
 the full local checkout day of supplied stays. An outbound competitor may start
 arbitrarily early and still end inside a departure window. Each read limits results to 100
 for the host's 1 MiB response cap; full windows are subdivided until complete.
@@ -85,7 +89,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from tessie_actions import fetch_inventory, read_vehicle
+from tessie_actions import fetch_inventory
 from tessie_cli import Runtime, guarded
 from tessie_core import EXIT_DENIED, TessieError, emit
 from tessie_policy import ROLE_OWNER, eligible_entries, select_vehicle
@@ -343,22 +347,24 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
             for _, _, _, check_out, hotel_zone in stays
         ]
     )
-    inventory = fetch_inventory(rt.client)
+    if not contexts and not stays:
+        # No work trip or stay can match a drive, so no fleet read can change the report.
+        inventory = {}
+        entries = []
+    else:
+        inventory = fetch_inventory(rt.client)
+        entries = eligible_entries(allowlist, inventory)
     candidates = []
     seen = {}
-    for entry in eligible_entries(allowlist, inventory):
+    for entry in entries:
         vehicle = select_vehicle(entry.vin, allowlist, inventory)
         windows = [(0, int(history_end.timestamp()))]
         drives = []
         while windows:
             lower, upper = windows.pop()
-            payload = read_vehicle(
-                rt.client,
-                vehicle,
-                "drives",
-                include_location=True,
-                query={"from": lower, "to": upper, "limit": 100},
-            )["data"]
+            payload = rt.client.get(
+                "drives", vin=vehicle.vin, query={"from": lower, "to": upper, "limit": 100}
+            )
             rows = objects(payload["results"])
             if len(rows) >= 100:
                 if upper - lower <= 1:
@@ -503,6 +509,12 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
     }
 
 
+INVALID_MESSAGE = (
+    "Cannot build mileage report. Check INPUT_JSON against the script contract "
+    "and refresh complete TripIt/Tessie source data; no tags were changed."
+)
+
+
 def main(argv: Sequence[str] | None = None, *, runtime: Runtime | None = None) -> int:
     parser = argparse.ArgumentParser(description="Export monthly work mileage")
     parser.add_argument("input", type=Path)
@@ -510,7 +522,31 @@ def main(argv: Sequence[str] | None = None, *, runtime: Runtime | None = None) -
     args = parser.parse_args(argv)
     rt = runtime if runtime is not None else Runtime()
 
+    def has_no_work(data: Any) -> bool:
+        # Decided from the input alone; any malformed input falls through to the full path.
+        try:
+            return (
+                isinstance(data, dict)
+                and isinstance(data.get("tripit"), dict)
+                and not work_trips(data)
+                and data.get("hotel_stays", []) == []
+            )
+        except (ValueError, KeyError, TypeError, OverflowError):
+            return False
+
     def body() -> int:
+        data: Any
+        try:
+            data = json.loads(args.input.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = None
+        if has_no_work(data):
+            # Nothing can match a drive, so no vehicle data is read and no policy is needed.
+            try:
+                emit(report(data, rt, None), rt.out)
+            except (ValueError, KeyError, TypeError, OverflowError) as exc:
+                raise TessieError(INVALID_MESSAGE, code="invalid_mileage_data") from exc
+            return 0
         allowlist = rt.load()
         rt.authorize(allowlist, ROLE_OWNER, "work mileage locations")
         if not args.include_location:
@@ -521,11 +557,7 @@ def main(argv: Sequence[str] | None = None, *, runtime: Runtime | None = None) -
             data = json.loads(args.input.read_text(encoding="utf-8"))
             result = report(data, rt, allowlist)
         except (OSError, ValueError, KeyError, TypeError, OverflowError) as exc:
-            raise TessieError(
-                "Cannot build mileage report. Check INPUT_JSON against the script contract "
-                "and refresh complete TripIt/Tessie source data; no tags were changed.",
-                code="invalid_mileage_data",
-            ) from exc
+            raise TessieError(INVALID_MESSAGE, code="invalid_mileage_data") from exc
         emit(result, rt.out)
         return 0
 

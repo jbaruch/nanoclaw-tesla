@@ -1,6 +1,6 @@
 """Read, command and confirmation flows behind the tessie-*.py CLIs.
 
-Read path: status probe first, then the cached read. It never calls
+tessie-read.py probes status first, then performs the cached read. It never calls
 `POST /{vin}/wake` and never sets `use_cache=false`; a sleeping car is
 answered from Tessie's cache and says so.
 

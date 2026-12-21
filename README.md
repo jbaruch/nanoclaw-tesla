@@ -13,7 +13,7 @@ Merged source is not an installed plugin and a passing test suite is not a live 
 - **Credential stays in the vault.** The host broker uses the existing normal OneCLI gateway and vaulted Tessie key. Scripts use native IPC; key values never enter containers, logs or chat.
 - **Default deny.** The protected host policy selects current non-archived vehicles dynamically from fresh Tessie inventory. Active OWNER and DRIVER vehicles are admitted under that explicit owner predicate; unknown access and archived vehicles are refused. Unnamed vehicles receive stable aliases. Explicit protected lists remain an optional mode.
 - **Chat authorization.** Controls need a control or owner chat; precise location needs an owner chat. The host resolves the registered source directory and enforces protected VIN/role policy on every request; agent-writable allowlists grant nothing.
-- **Reads never wake the car.** Each read probes status and uses Tessie's cache. No wake action exists.
+- **Reads never wake the car.** Interactive reads via `tessie-read.py` probe status and use Tessie's cache. Mileage exports read cached drive history without probing status.
 - **Acceptance is not state.** Tessie's `result: true` is reported as `accepted`; only matching cached state at or after actual host dispatch produces `confirmed`. Failed readback preserves accepted receipts.
 - **Bounded retries.** One request per call; controls ask Tessie for at most 3 attempts. HTTP 429, 408 and 5xx fail with a diagnostic instead of looping.
 
