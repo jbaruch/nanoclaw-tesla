@@ -1,6 +1,6 @@
 """Read, command and confirmation flows behind the tessie-*.py CLIs.
 
-Read path: status probe first, then the cached read. It never calls
+tessie-read.py probes status first, then performs the cached read. It never calls
 `POST /{vin}/wake` and never sets `use_cache=false`; a sleeping car is
 answered from Tessie's cache and says so.
 
@@ -153,13 +153,6 @@ def read_vehicle(
         result["location_redacted"] = dropped
     result["data"] = data
     return result
-
-
-def read_drive_history(
-    client: TessieClient, vehicle: ResolvedVehicle, query: Mapping[str, object]
-) -> Any:
-    """Owner-only cached drives read with no status probe; the caller keeps location."""
-    return client.get("drives", vin=vehicle.vin, query=query)
 
 
 # --- Command parameter validation ---------------------------------------------

@@ -804,18 +804,25 @@ def test_full_indivisible_history_window_fails_without_partial_csv(tmp_path):
     assert code == 1 and result is None and "Cannot build mileage report" in err
 
 
-def test_later_history_window_failure_discards_partial_report(tmp_path, monkeypatch):
-    original = mileage.read_drive_history
-
-    def failing_read(client, vehicle, query):
-        if query["from"] > 0:
-            raise mileage.TessieError("Refresh Tessie history after provider failure")
-        return original(client, vehicle, query)
-
-    monkeypatch.setattr(mileage, "read_drive_history", failing_read)
+def test_later_history_window_failure_discards_partial_report(tmp_path):
     rows = [dict(round_trip()[0], id=50000 + i) for i in range(100)]
-    code, result, err, _ = execute(tmp_path, sources(), rows)
-    assert code == 1 and result is None and "Refresh Tessie history" in err
+    inventory = inventory_payload()
+    inventory["results"] = [row for row in inventory["results"] if row["vin"] == RUSTLER]
+    transport = FakeTransport(
+        {
+            ("GET", "/vehicles"): json_response(inventory),
+            ("GET", f"/{RUSTLER}/drives"): [
+                json_response({"results": rows}),
+                json_response({"results": []}),
+                json_response({"error": "unavailable"}, 503),
+            ],
+        }
+    )
+    rt, out, err = make_runtime(tmp_path, transport)
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps(sources()))
+    assert mileage.main([str(path), "--include-location"], runtime=rt) == 1
+    assert out.getvalue() == "" and "503" in err.getvalue()
 
 
 @pytest.mark.parametrize("month,expected", [("2025-10", 10001), ("2025-11", 10002)])

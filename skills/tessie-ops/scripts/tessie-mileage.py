@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an owner-only monthly work-mileage CSV from cached Tessie drives.
+"""Build a monthly work-mileage CSV from cached Tessie drives.
 
 Usage: tessie-mileage.py INPUT_JSON --include-location
 INPUT_JSON contains month (YYYY-MM), timezone (IANA), airport_centers (IATA code
@@ -46,11 +46,14 @@ tags require confirmation. Timing alone never adds drives to the batch. Exact
 owner-confirmed drives during a closed trip can still be included in the CSV.
 Location labels are for display only. Coordinates are not returned.
 
-Without work trips or hotel stays it makes no Tessie request. Otherwise it reads all
-eligible vehicles via the existing host broker, history only (no status probe). Tessie defaults to
-miles; odometer_distance is used without conversion. Local drive start dates
-select the exported month, after checking competitors across the matched work
-trips. Read history from epoch through the report and transfer windows, including
+With no work trips or hotel stays, a valid input yields an empty report without
+loading host policy, checking the owner chat or flag, or calling Tessie.
+Reports that read vehicle history require an owner chat and --include-location.
+They read eligible vehicles' cached history through the host broker without a
+status probe. Tessie defaults to miles. The report uses odometer_distance as
+provided. Local drive start dates select the exported month after checking
+competitors across the matched work trips. Read history from epoch through the
+report and transfer windows, including
 the full local checkout day of supplied stays. An outbound competitor may start
 arbitrarily early and still end inside a departure window. Each read limits results to 100
 for the host's 1 MiB response cap; full windows are subdivided until complete.
@@ -86,7 +89,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from tessie_actions import fetch_inventory, read_drive_history
+from tessie_actions import fetch_inventory
 from tessie_cli import Runtime, guarded
 from tessie_core import EXIT_DENIED, TessieError, emit
 from tessie_policy import ROLE_OWNER, eligible_entries, select_vehicle
@@ -359,8 +362,8 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
         drives = []
         while windows:
             lower, upper = windows.pop()
-            payload = read_drive_history(
-                rt.client, vehicle, {"from": lower, "to": upper, "limit": 100}
+            payload = rt.client.get(
+                "drives", vin=vehicle.vin, query={"from": lower, "to": upper, "limit": 100}
             )
             rows = objects(payload["results"])
             if len(rows) >= 100:
