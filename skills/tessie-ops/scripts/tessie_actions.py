@@ -155,6 +155,13 @@ def read_vehicle(
     return result
 
 
+def read_drive_history(
+    client: TessieClient, vehicle: ResolvedVehicle, query: Mapping[str, object]
+) -> Any:
+    """Owner-only cached drives read with no status probe; the caller keeps location."""
+    return client.get("drives", vin=vehicle.vin, query=query)
+
+
 # --- Command parameter validation ---------------------------------------------
 
 

@@ -46,7 +46,8 @@ tags require confirmation. Timing alone never adds drives to the batch. Exact
 owner-confirmed drives during a closed trip can still be included in the CSV.
 Location labels are for display only. Coordinates are not returned.
 
-Reads all eligible vehicles via the existing host broker. Tessie defaults to
+Without work trips or hotel stays it makes no Tessie request. Otherwise it reads all
+eligible vehicles via the existing host broker, history only (no status probe). Tessie defaults to
 miles; odometer_distance is used without conversion. Local drive start dates
 select the exported month, after checking competitors across the matched work
 trips. Read history from epoch through the report and transfer windows, including
@@ -85,7 +86,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from tessie_actions import fetch_inventory, read_vehicle
+from tessie_actions import fetch_inventory, read_drive_history
 from tessie_cli import Runtime, guarded
 from tessie_core import EXIT_DENIED, TessieError, emit
 from tessie_policy import ROLE_OWNER, eligible_entries, select_vehicle
@@ -343,23 +344,30 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
             for _, _, _, check_out, hotel_zone in stays
         ]
     )
-    inventory = fetch_inventory(rt.client)
+    if not contexts and not stays:
+        # No work trip or stay can match a drive, so no fleet read can change the report.
+        inventory = {}
+    else:
+        inventory = fetch_inventory(rt.client)
     candidates = []
     seen = {}
+    completed: dict[tuple[str, int, int], list[dict[str, Any]]] = {}
     for entry in eligible_entries(allowlist, inventory):
         vehicle = select_vehicle(entry.vin, allowlist, inventory)
         windows = [(0, int(history_end.timestamp()))]
         drives = []
         while windows:
             lower, upper = windows.pop()
-            payload = read_vehicle(
-                rt.client,
-                vehicle,
-                "drives",
-                include_location=True,
-                query={"from": lower, "to": upper, "limit": 100},
-            )["data"]
+            window = (vehicle.vin, lower, upper)
+            if window in completed:
+                drives.extend(completed[window])
+                continue
+            payload = read_drive_history(
+                rt.client, vehicle, {"from": lower, "to": upper, "limit": 100}
+            )
             rows = objects(payload["results"])
+            if len(rows) < 100:
+                completed[window] = rows
             if len(rows) >= 100:
                 if upper - lower <= 1:
                     raise ValueError("drive history window cannot establish complete coverage")
