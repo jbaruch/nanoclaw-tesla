@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.28 — 2026-12-21
+
+- fix(mileage): cut wasted Tessie requests in the monthly export (#53)
+
 ## 0.5.27 — 2026-12-07
 
 - Publish Tesla ACR v0.5.26 (#50)
