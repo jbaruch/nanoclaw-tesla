@@ -18,7 +18,7 @@ What the `tessie-ops` scripts support, what they refuse, and the vehicle limits 
 | `tessie-read.py location --include-location` | `GET /{vin}/location` | owner chats |
 | `tessie-read.py drivers` | `GET /{vin}/drivers` | owner chats |
 
-- Every read probes `status` first, then reads Tessie's cached copy. A sleeping car reports `vehicle_status` `asleep` or `waiting_for_sleep` and `from_cache` true
+- Every `tessie-read.py` read probes `status` first. The `status` kind returns that probe result; every other kind then reads Tessie's cached copy. The monthly mileage export reads cached drive history only, without the probe. A sleeping car reports `vehicle_status` `asleep` or `waiting_for_sleep` and `from_cache` true
 - No read calls wake and none asks for a live read
 - Coordinates, headings, street addresses and saved-place labels are stripped from every read unless an owner chat explicitly adds `--include-location`
 
