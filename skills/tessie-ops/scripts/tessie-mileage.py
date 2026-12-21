@@ -351,23 +351,16 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
         inventory = fetch_inventory(rt.client)
     candidates = []
     seen = {}
-    completed: dict[tuple[str, int, int], list[dict[str, Any]]] = {}
     for entry in eligible_entries(allowlist, inventory):
         vehicle = select_vehicle(entry.vin, allowlist, inventory)
         windows = [(0, int(history_end.timestamp()))]
         drives = []
         while windows:
             lower, upper = windows.pop()
-            window = (vehicle.vin, lower, upper)
-            if window in completed:
-                drives.extend(completed[window])
-                continue
             payload = read_drive_history(
                 rt.client, vehicle, {"from": lower, "to": upper, "limit": 100}
             )
             rows = objects(payload["results"])
-            if len(rows) < 100:
-                completed[window] = rows
             if len(rows) >= 100:
                 if upper - lower <= 1:
                     raise ValueError("drive history window cannot establish complete coverage")
