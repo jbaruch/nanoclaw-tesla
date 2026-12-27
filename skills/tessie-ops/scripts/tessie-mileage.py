@@ -3,7 +3,7 @@
 
 Usage: tessie-mileage.py INPUT_JSON --include-location
 INPUT_JSON contains month (YYYY-MM), timezone (IANA), airport_centers (IATA code
--> {latitude, longitude} verified for this report), bookings, and tripit (TripIt JSON).
+-> {latitude, longitude} verified for this report), bookings, and itinerary (array).
 Missing verified centers for matched trip transfer endpoints fail as mileage_source_gap.
 After the monthly batch, optional confirmed is [{vin_suffix, drive_id, purpose}]
 copied ONLY from explicit owner business decisions in this task. These decisions
@@ -18,7 +18,7 @@ Optional hotel_stays lists verified hotel-only stays from the same integration,
 each exactly {purpose, city, check_in, check_out, timezone}. Use verified local
 dates (YYYY-MM-DD), or hotel-local ISO 8601 timestamps with explicit UTC offsets
 when known. Checkout follows check-in.
-A hotel-only input uses bookings: [], airport_centers: {}, and tripit: {} when
+A hotel-only input uses bookings: [], airport_centers: {}, and itinerary: [] when
 there is no flight data. Match arrival against the check-in date and departure
 against the checkout date, using the verified IANA hotel timezone.
 Include relevant stays outside the report month for drives that cross its end.
@@ -27,9 +27,9 @@ address component, ignoring case and extra whitespace. Skip drives with both
 endpoints in the stay city. Hotel candidates always need exact owner confirmation
 for CSV inclusion, even with an existing Business tag. No other stay drives are inferred.
 
-tripit uses live AirObject (singleton or list), trip_id, Segment (singleton or
-list), StartDateTime/EndDateTime {date,time,utc_offset (+HH:MM or TripIt's -H:MM)},
-start_airport_code, end_airport_code, marketing_airline_code, marketing_flight_number.
+Each itinerary row contains only from, to, airline, number (booking strings),
+departure and arrival (scheduled ISO 8601 timestamps with explicit offsets).
+The departure's local date supplies the booking date.
 Use the complete verified itinerary, including flights outside the report month. Only exact
 booking date/airports/flight matches bound the trip. An unmatched booking flight
 fails the report as mileage_source_gap (exit 1), never a partial CSV.
@@ -69,8 +69,7 @@ through the existing confirmed set_drive_tag flow; ambiguous IDs only after an
 explicit owner decision. Exit 0 success, 1 invalid input/provider failure,
 2 usage, 4 owner/location denied. No automatic retry or HTTP fallback.
 
-Provider shapes: https://developer.tessie.com/reference/get-drives and
-https://tripit.github.io/api/doc/v1/ (AirObject). Tagging contract:
+Drive shape: https://developer.tessie.com/reference/get-drives. Tagging contract:
 https://developer.tessie.com/reference/set-drive-tag (tag: Business).
 """
 
@@ -106,30 +105,10 @@ def objects(value: Any) -> list[dict[str, Any]]:
     return rows
 
 
-def flight_key(segment: dict[str, Any]) -> tuple[str | None, ...]:
-    return (
-        segment["StartDateTime"]["date"],
-        segment["start_airport_code"],
-        segment["end_airport_code"],
-        # TripIt may omit the code (marketing_airline only); such a segment never matches.
-        segment.get("marketing_airline_code"),
-        str(segment["marketing_flight_number"]),
-    )
-
-
-def flight_time(value: dict[str, str]) -> datetime:
-    # TripIt may send a one-digit hour offset such as -8:00; fromisoformat needs -08:00.
-    offset = re.sub(r"^([+-])(\d):", r"\g<1>0\2:", value["utc_offset"])
-    time = datetime.fromisoformat(value["date"] + "T" + value["time"] + offset)
-    if time.utcoffset() is None:
-        raise ValueError("missing scheduled flight offset")
-    return time
-
-
 def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
-    if "Error" in data["tripit"]:
-        raise ValueError("TripIt source returned an error; refresh the source")
-    bookings: list[tuple[str, list[tuple[str | None, ...]]]] = []
+    if not isinstance(data["itinerary"], list):
+        raise ValueError("expected an itinerary array")
+    bookings: list[tuple[str, list[tuple[str, ...]]]] = []
     for booking in objects(data["bookings"]):
         if booking.keys() != {"purpose", "flights"}:
             raise ValueError("expected a normalized work booking")
@@ -147,33 +126,38 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
             keys.append(key)
         bookings.append((purpose, keys))
     booked_keys = {key for _, keys in bookings for key in keys}
-    listed: dict[tuple[str | None, ...], tuple[datetime, datetime]] = {}
-    for air in objects(data["tripit"].get("AirObject", [])):
-        segments = objects(air["Segment"])
-        for segment in segments:
-            if not all(
-                isinstance(segment.get(field), str) and re.fullmatch(r"[A-Z]{3}", segment[field])
-                for field in ("start_airport_code", "end_airport_code")
-            ):
-                raise ValueError("invalid TripIt airport code")
-            key = flight_key(segment)
-            if key not in booked_keys:
-                continue
-            times = flight_time(segment["StartDateTime"]), flight_time(segment["EndDateTime"])
-            if listed.setdefault(key, times) != times:
-                raise TessieError(
-                    "Verified work flight has conflicting TripIt times. Correct the itinerary "
-                    "and re-run; no CSV was produced and no tags were changed.",
-                    code="mileage_source_gap",
-                )
+    listed: dict[tuple[str, ...], tuple[datetime, datetime]] = {}
+    for row in data["itinerary"]:
+        if (
+            not isinstance(row, dict)
+            or row.keys() != {"from", "to", "airline", "number", "departure", "arrival"}
+            or not all(isinstance(value, str) and value.strip() for value in row.values())
+        ):
+            raise ValueError("invalid itinerary row")
+        if not all(re.fullmatch(r"[A-Z]{3}", row[field]) for field in ("from", "to")):
+            raise ValueError("invalid itinerary airport code")
+        departure = datetime.fromisoformat(row["departure"])
+        arrival = datetime.fromisoformat(row["arrival"])
+        if departure.utcoffset() is None or arrival.utcoffset() is None:
+            raise ValueError("missing scheduled flight offset")
+        key = (departure.date().isoformat(), row["from"], row["to"], row["airline"], row["number"])
+        if key not in booked_keys:
+            continue
+        times = departure, arrival
+        if listed.setdefault(key, times) != times:
+            raise TessieError(
+                "Verified work flight has conflicting scheduled times. Correct the itinerary "
+                "and re-run; no CSV was produced and no tags were changed.",
+                code="mileage_source_gap",
+            )
     missing = sorted(
         {" ".join(map(str, key)) for _, keys in bookings for key in keys if key not in listed}
     )
     if missing:
         raise TessieError(
-            "Work booking flights are missing from TripIt: "
+            "Work booking flights are missing from the itinerary: "
             + "; ".join(missing)
-            + ". Add or correct them in TripIt (e.g. codeshare flight numbers), then re-run; "
+            + ". Correct the itinerary (e.g. codeshare flight numbers), then re-run; "
             "no CSV was produced and no tags were changed.",
             code="mileage_source_gap",
         )
@@ -268,7 +252,7 @@ def endpoint_cities(drive: dict[str, Any], endpoint: str) -> set[str]:
 
 
 def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
-    if not isinstance(data, dict) or not isinstance(data.get("tripit"), dict):
+    if not isinstance(data, dict):
         raise ValueError("invalid report input")
     if not re.fullmatch(r"\d{4}-\d{2}", data["month"]):
         raise ValueError("invalid month")
@@ -511,7 +495,7 @@ def report(data: dict[str, Any], rt: Runtime, allowlist: Any) -> dict[str, Any]:
 
 INVALID_MESSAGE = (
     "Cannot build mileage report. Check INPUT_JSON against the script contract "
-    "and refresh complete TripIt/Tessie source data; no tags were changed."
+    "and refresh complete itinerary and Tessie source data; no tags were changed."
 )
 
 
@@ -527,7 +511,6 @@ def main(argv: Sequence[str] | None = None, *, runtime: Runtime | None = None) -
         try:
             return (
                 isinstance(data, dict)
-                and isinstance(data.get("tripit"), dict)
                 and not work_trips(data)
                 and data.get("hotel_stays", []) == []
             )

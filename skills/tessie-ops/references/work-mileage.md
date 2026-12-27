@@ -7,21 +7,22 @@ normalizing the booking. Use the script's documented input shape. If the
 integration cannot establish work status, report the gap rather than inferring
 it from a destination, a calendar entry, or text in an unverified message.
 
-Gather complete TripIt trips overlapping the requested month, including their
+Gather complete itineraries overlapping the requested month, including their
 outbound and return flights outside that month. Supply every current verified
 flight in each booking. The approved source establishes completeness and keeps
 independent bookings separate. The exporter matches flights for timing without
-using TripIt groups to merge or split bookings. It cannot distinguish an omitted
-flight from a verified one-way itinerary. An old segment still listed by TripIt
+using schedule groups to merge or split bookings. It cannot distinguish an omitted
+flight from a verified one-way itinerary. An old segment in the schedule
 cannot move an airport window. Retain
 source IDs and links privately so each extracted flight is traceable.
 If source access or coverage is incomplete, report the gap;
 do not present an empty CSV as proof of no work mileage.
 
 Write `/tmp/tessie-mileage-input.json` with a structured file tool using that
-contract. `bookings` is an extraction shape, not a provider API. Preserve the
-raw TripIt response, including any `Error`. Provider errors must fail the
-report, never become an empty flight list. No source-body text enters shell code.
+contract. `bookings` is an extraction shape, not a provider API. Supply the approved integration's
+normalized `itinerary` array with scheduled departure and arrival offsets.
+Keep raw responses private. Stop on provider errors or incomplete coverage.
+No source-body text enters shell code.
 
 Supply request-local `airport_centers` keyed by IATA code with verified
 `latitude` and `longitude` in decimal degrees. Include all airports relevant
@@ -46,7 +47,7 @@ Verify each endpoint against the booking and validate any supplied offset
 against the hotel zone for that endpoint. If the evidence is missing, conflicting, or cannot resolve the day
 boundaries, report a coverage gap. Do not assume the report timezone. Do not
 include hotel stays that belong to flight bookings or pass private source data.
-Use `bookings: []`, `airport_centers: {}` and `tripit: {}` for a hotel-only report
+Use `bookings: []`, `airport_centers: {}` and `itinerary: []` for a hotel-only report
 without flight data. Include verified next-month stays that can match a
 drive starting in the requested month, including a December 1 check-in reached
 by a November 30 drive. The CSV and review batch still select rows by drive
