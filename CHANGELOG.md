@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.31 — 2026-12-28
+
+- chore(deps): update non-major dependencies (#51)
+
 ## 0.5.30 — 2026-12-28
 
 - fix(mileage): consume normalized flight schedules (#55)
