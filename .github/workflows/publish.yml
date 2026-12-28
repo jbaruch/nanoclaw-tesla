@@ -3,6 +3,8 @@ name: Review & Publish Plugin
 on:
   push:
     branches: [main]
+    # Release checklist edits alone would advance only the Tessl version.
+    paths-ignore: ['.github/pull_request_template.md']
   workflow_dispatch:
 
 permissions: {}
