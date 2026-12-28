@@ -35,6 +35,39 @@ def test_healthy_supported_checks_have_no_lines_and_do_not_claim_unknown_firmwar
     assert result["uncovered_sources"] == ["firmware_active_status"]
 
 
+def test_only_the_assigned_car_gets_the_two_leg_shortfall_in_a_shared_fleet():
+    # Core has already resolved Travel's shared.tessie_vehicle on both legs.
+    value = summary()
+    value["checked_vehicles"] = 2
+    value["vehicles"] = [
+        {
+            "alias": "CarB",
+            "alerts": [{"kind": "tire_warning", "detail": {"positions": ["front_left"]}}],
+            "unknown_checks": [],
+        },
+        {
+            "alias": "CarA",
+            "alerts": [
+                {
+                    "kind": "insufficient_charge",
+                    "detail": {
+                        "shortfall_kwh": 46.8,
+                        "expected_departure_percent": 20,
+                        "required_percent": 99,
+                        "drive_count": 2,
+                    },
+                }
+            ],
+            "unknown_checks": [],
+        },
+    ]
+
+    assert brief_ipc.project(value)["lines"] == [
+        "CarB: низкое давление: переднее левое.",
+        "CarA: по оценке на сегодняшние поездки не хватает 46.8 кВт·ч.",
+    ]
+
+
 def test_four_real_conditions_form_one_vehicle_line_and_no_model_inference():
     value = summary()
     value["vehicles"][0]["alerts"] = [

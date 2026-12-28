@@ -179,23 +179,32 @@ def test_unknown_native_outcome_never_retries_or_requests_a_model_notice(monkeyp
     assert len(calls) == 2
 
 
-def test_successful_native_poll_is_quiet_and_cannot_return_a_duplicate_message(monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("changed", "item"),
+    [
+        (1, {"kind": "raised", "vehicle": "Native car", "limit": 98, "stops": 0}),
+        (0, {"kind": "unplugged", "vehicle": "CarA", "shortfallKwh": 46.8}),
+    ],
+)
+def test_successful_native_poll_is_quiet_and_cannot_return_a_duplicate_message(
+    monkeypatch, capsys, changed, item
+):
     monkeypatch.setattr(
         precheck,
         "call",
         lambda operation: {
             "schema_version": 1,
-            "changed": 1,
+            "changed": changed,
             "held": 0,
             "notice": "submitted",
-            "items": [{"kind": "raised", "vehicle": "Native car", "limit": 98, "stops": 0}],
+            "items": [item],
         },
     )
     monkeypatch.setattr(sys, "argv", ["precheck"])
     assert precheck.main() == 0
     assert json.loads(capsys.readouterr().out) == {
         "wake_agent": False,
-        "data": {"reason": "native_host", "changed": 1, "held": 0},
+        "data": {"reason": "native_host", "changed": changed, "held": 0},
     }
 
 
