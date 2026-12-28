@@ -29,7 +29,8 @@ for CSV inclusion, even with an existing Business tag. No other stay drives are 
 
 Each itinerary row contains only from, to, airline, number (booking strings),
 departure and arrival (scheduled ISO 8601 timestamps with explicit offsets).
-The departure's local date supplies the booking date.
+Arrival must follow departure after accounting for offsets. The departure's local date
+supplies the booking date.
 Use the complete verified itinerary, including flights outside the report month. Only exact
 booking date/airports/flight matches bound the trip. An unmatched booking flight
 fails the report as mileage_source_gap (exit 1), never a partial CSV.
@@ -140,6 +141,8 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
         arrival = datetime.fromisoformat(row["arrival"])
         if departure.utcoffset() is None or arrival.utcoffset() is None:
             raise ValueError("missing scheduled flight offset")
+        if arrival <= departure:
+            raise ValueError("invalid scheduled flight times")
         key = (departure.date().isoformat(), row["from"], row["to"], row["airline"], row["number"])
         if key not in booked_keys:
             continue
@@ -184,8 +187,6 @@ def work_trips(data: dict[str, Any]) -> list[dict[str, Any]]:
     for purpose, keys in bookings:
         ordered = sorted(keys, key=lambda key: listed[key][0])
         first, last = ordered[0], ordered[-1]
-        if listed[last][1] <= listed[first][0]:
-            raise ValueError("invalid trip times")
         # A scheduled fallback defines its own window, not a constraint on actual events.
         verified = [
             actual[key][event]

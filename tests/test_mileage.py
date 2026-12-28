@@ -623,6 +623,23 @@ def test_competing_airport_drives_across_months_need_confirmation(tmp_path, mont
             assert int(call["query"]["to"]) > rows[1]["started_at"]
 
 
+@pytest.mark.parametrize(
+    "arrival", ["2025-11-05T10:00:00-06:00", "2025-11-05T15:00:00-04:00", "2025-11-05T20:00:00Z"]
+)
+def test_nonpositive_scheduled_return_fails_before_vehicle_reads(tmp_path, arrival):
+    data = sources()
+    data["itinerary"][1]["arrival"] = arrival
+    code, result, err, transport = execute(tmp_path, data, round_trip())
+    assert code == 1 and result is None and "Check INPUT_JSON" in err
+    assert transport.calls == []
+
+
+def test_scheduled_arrival_can_be_earlier_by_local_clock():
+    data = sources()
+    data["itinerary"][0]["arrival"] = "2025-11-01T09:30:00-07:00"
+    assert len(mileage.work_trips(data)) == 1
+
+
 @pytest.mark.parametrize("invalid", ["shape", "offset", "extra"])
 def test_invalid_itinerary_fails_before_vehicle_reads(tmp_path, invalid):
     data = sources()
