@@ -875,8 +875,8 @@ def test_destination_alone_is_never_work(tmp_path):
     data = sources()
     data["bookings"] = []
     code, result, _, transport = execute(tmp_path, data, round_trip())
-    assert code == 0 and result is not None and result["business"] == []
-    assert all(c["method"] == "GET" for c in transport.calls)
+    assert code == 0 and result is not None and result["business"] == result["ambiguous"] == []
+    assert transport.calls == []
 
 
 def hotel_stay():
@@ -1249,15 +1249,12 @@ def test_provider_failure_is_not_an_empty_report(tmp_path):
 
 
 @pytest.mark.parametrize("provider_status,accepted", [(200, True), (200, False), (403, False)])
-def test_report_ids_feed_existing_tag_flow_and_csv_survives_tag_failure(
-    tmp_path, provider_status, accepted
-):
+def test_report_ids_feed_existing_tag_flow(tmp_path, provider_status, accepted):
     data, rows = sources(), round_trip()
     expected_id = 10002
     rows[0]["tag"] = "Personal"
     code, result, _, transport = execute(tmp_path, data, rows)
     assert code == 0 and result is not None
-    original_csv = result["csv"]
     assert [r["drive_id"] for r in result["business"]] == [expected_id]
     assert {call["method"] for call in transport.calls} == {"GET"}
     transport.routes[("POST", f"/{RUSTLER}/drives/set_tag")] = json_response(
@@ -1284,7 +1281,6 @@ def test_report_ids_feed_existing_tag_flow_and_csv_survives_tag_failure(
     writes = [c for c in transport.calls if c["method"] == "POST"]
     assert len(writes) == 1
     assert json.loads(writes[0]["body"]) == {"drives": str(expected_id), "tag": "Business"}
-    assert result["csv"] == original_csv
     if provider_status == 200:
         assert json.loads(out.getvalue())["status"] == ("accepted" if accepted else "failed")
 

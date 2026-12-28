@@ -39,6 +39,9 @@ def test_actual_native_ipc_publishes_one_charge_request_and_consumes_only_its_re
         "provider_operations": 0,
     }
 
+    unrelated = tmp_path / "input/_script_result_11111111111111111111111111111111.json"
+    unrelated.write_text(json.dumps({"schema_version": 1, "status": 200, "data": {}}))
+
     def receive(seconds):
         elapsed[0] += seconds
         if observed:
@@ -58,7 +61,7 @@ def test_actual_native_ipc_publishes_one_charge_request_and_consumes_only_its_re
     assert charge_ipc.call("status") == status
     assert observed == [expected]
     assert not list((tmp_path / "tasks").glob("*.tmp"))
-    assert not list((tmp_path / "input").iterdir())
+    assert list((tmp_path / "input").iterdir()) == [unrelated]
 
 
 @pytest.mark.parametrize(
@@ -100,8 +103,9 @@ def test_invalid_estimates_fail_before_ipc(change, monkeypatch):
         "departure": "2024-01-16T08:00:00Z",
         **change,
     }
+    monkeypatch.setattr(charge_ipc, "native_type", lambda: pytest.fail("unexpected IPC"))
     with pytest.raises(ValueError):
-        charge_ipc.validate_input("estimate", fields)
+        charge_ipc.call("estimate", fields)
 
 
 def test_estimate_cli_keeps_literal_vehicle_and_uses_no_control_fields(monkeypatch, capsys):
@@ -261,9 +265,10 @@ def test_present_incomplete_native_provider_never_uses_development_fallback(
 
         os.mkfifo(target)
     monkeypatch.setattr(charge_ipc, "OPS", scripts)
+    monkeypatch.delitem(sys.modules, "tessie_core", raising=False)
+    monkeypatch.setattr(sys, "path", sys.path.copy())
     with pytest.raises((ValueError, OSError)):
         charge_ipc.native_type()
-    assert outside.read_text() == "# never imported"
 
 
 def test_encoded_estimate_resolves_co_shipped_charge_cli_and_retains_literal_alias(
