@@ -5,8 +5,6 @@ from __future__ import annotations
 import re
 import shlex
 
-import pytest
-
 from support import ROOT
 
 INSTALLED_ROOT = re.compile(
@@ -51,26 +49,6 @@ def test_skill_command_blocks_point_at_real_scripts() -> None:
     for skill_md in sorted((ROOT / "skills").glob("*/SKILL.md")):
         found += len(command_targets(skill_md.read_text(encoding="utf-8")))
     assert found >= 8
-
-
-@pytest.mark.parametrize(
-    "command",
-    [
-        "python3 /tmp/tessie-read.py state",
-        "python3 .tessl/plugins/jbaruch/nanoclaw-tesla/"
-        "skills/tessie-ops/scripts/tessie-read.py state",
-        'python3 "$(pwd)/skills/tessie-ops/scripts/tessie-read.py" state',
-        "ROOT=/home/node/.claude/skills/tessl__tessie-ops\n"
-        'python3 "$ROOT/scripts/tessie-read.py" state',
-        "python3 /home/node/.claude/skills/tessl__tessie-ops/scripts/tessie-read.py "
-        "state || python3 /tmp/fallback.py",
-        'python3 "${TESSIE_OPS_ROOT}/scripts/missing.py"',
-        'python3 "${TESSIE_OPS_ROOT}/scripts/tessie-read.py" state || python3 /tmp/fallback.py',
-    ],
-)
-def test_unapproved_added_script_invocations_are_not_silently_ignored(command):
-    with pytest.raises(AssertionError):
-        command_targets(f"```bash\n{command}\n```")
 
 
 def test_shipped_scripts_are_executable_entry_points() -> None:

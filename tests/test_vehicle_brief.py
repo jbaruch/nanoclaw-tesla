@@ -93,6 +93,7 @@ def test_four_real_conditions_form_one_vehicle_line_and_no_model_inference():
         {"kind": "tire_warning", "detail": {"positions": ["rear_left"]}},
         {"kind": "open_vehicle_alert", "detail": {"flags": ["not_enough_power_to_heat"]}},
     ]
+    original = copy.deepcopy(value)
     result = brief_ipc.project(value)
     assert len(result["lines"]) == 1
     line = result["lines"][0]
@@ -101,7 +102,7 @@ def test_four_real_conditions_form_one_vehicle_line_and_no_model_inference():
     assert "20.4 кВт·ч" in line
     assert "заднее левое" in line
     assert "прогрева батареи" in line
-    assert value == {key: result[key] for key in value}
+    assert {key: result[key] for key in original} == original
 
 
 @pytest.mark.parametrize(
@@ -130,7 +131,9 @@ def test_malformed_or_unsupported_native_evidence_refuses(change):
         value["vehicles"] = []
     if change == "private-field":
         value["vehicles"][0]["vin"] = "SYNTHETIC"
-    if change in ("unknown-alert", "history-is-open"):
+    if change == "unknown-alert":
+        value["vehicles"][0]["alerts"] = [{"kind": "unrecognized", "detail": {}}]
+    if change == "history-is-open":
         value["vehicles"][0]["alerts"] = [
             {"kind": "open_vehicle_alert", "detail": {"flags": ["old_firmware_history"]}}
         ]

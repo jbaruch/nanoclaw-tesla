@@ -44,7 +44,7 @@ def test_every_request_targets_the_hardcoded_host_without_credentials() -> None:
     client.command("lock", vin=RUSTLER)
     assert len(transport.calls) == 3
     for call in transport.calls:
-        assert call["host"] == TESSIE_BASE_URL
+        assert call["host"] == "https://api.tessie.com"
         assert not {h.lower() for h in call["headers"]} & {"authorization", "x-api-key"}
         assert not {"access_token", "token"} & set(call["query"])
 
@@ -189,10 +189,10 @@ def test_drive_tag_posts_json_body_to_the_fixed_route() -> None:
 
 
 class _Recorder(BaseHTTPRequestHandler):
-    seen: list[dict] = []
+    seen: list[dict]
 
     def do_GET(self) -> None:  # noqa: N802 — http.server API
-        _Recorder.seen.append({"path": self.path, "auth": self.headers.get("Authorization")})
+        self.seen.append({"path": self.path, "auth": self.headers.get("Authorization")})
         if self.path == "/redirect":
             self.send_response(302)
             self.send_header("Location", "/landed")
@@ -210,32 +210,36 @@ class _Recorder(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def loopback():
-    _Recorder.seen = []
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _Recorder)
+    class Recorder(_Recorder):
+        seen = []
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_address[1]}"
+        yield f"http://127.0.0.1:{server.server_address[1]}", Recorder.seen
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
 
 
-def test_transport_does_not_follow_redirects_and_sends_no_authorization(loopback: str) -> None:
+def test_transport_does_not_follow_redirects_and_sends_no_authorization(loopback) -> None:
+    url, seen = loopback
     transport = UrllibTransport(make_opener(urllib.request.ProxyHandler({})))
     response = transport.send(
-        "GET", loopback + "/redirect", body=None, headers={"Accept": "application/json"}, timeout=5
+        "GET", url + "/redirect", body=None, headers={"Accept": "application/json"}, timeout=5
     )
     assert response.status == 302
-    assert [s["path"] for s in _Recorder.seen] == ["/redirect"]  # /landed never requested
-    assert all(s["auth"] is None for s in _Recorder.seen)
+    assert [s["path"] for s in seen] == ["/redirect"]  # /landed never requested
+    assert all(s["auth"] is None for s in seen)
     assert "redirect" in failure_for(response).message
 
 
-def test_transport_returns_success_bodies(loopback: str) -> None:
+def test_transport_returns_success_bodies(loopback) -> None:
+    url, _ = loopback
     transport = UrllibTransport(make_opener(urllib.request.ProxyHandler({})))
-    response = transport.send("GET", loopback + "/ok", body=None, headers={}, timeout=5)
+    response = transport.send("GET", url + "/ok", body=None, headers={}, timeout=5)
     assert response.status == 200
     assert json.loads(response.body) == {"ok": True}
 

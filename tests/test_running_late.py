@@ -64,11 +64,11 @@ def test_closed_ipc_payload_uses_actual_native_transport_shape(
     assert observed == [expected]
     assert not list((tmp_path / "tasks").glob("*.tmp"))
     assert not list((tmp_path / "input").iterdir())
+    monkeypatch.setattr(late_ipc, "native_type", lambda: pytest.fail("unexpected IPC"))
     with pytest.raises(ValueError):
         late_ipc.call("send", {"approved": "true"})
     with pytest.raises(ValueError):
         late_ipc.call("poll", {"receipt": "pretend"})
-    assert len(observed) == 1
 
 
 def test_cli_preserves_literal_event_and_recipient_without_body_or_approval(monkeypatch, capsys):
@@ -222,7 +222,9 @@ def test_callback_execs_only_fixed_compiled_host_consumer(tmp_path, monkeypatch)
     with pytest.raises(ValueError):
         callback.run(["A" * 22, "--approved"])
     target.unlink()
-    target.symlink_to(tmp_path / "elsewhere")
+    regular = tmp_path / "other-consumer.js"
+    regular.write_text("other synthetic consumer")
+    target.symlink_to(regular)
     with pytest.raises(ValueError):
         callback.run(["A" * 22])
     assert len(observed) == 1

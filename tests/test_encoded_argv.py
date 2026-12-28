@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import shlex
 import shutil
@@ -117,15 +118,28 @@ def test_malformed_or_authority_extending_inputs_refuse(payload, capsys):
     assert "forged" not in output.err
 
 
-def test_raw_shell_text_is_never_accepted_as_an_encoded_token(capsys):
+def test_raw_shell_text_is_never_accepted_as_an_encoded_token(capsys, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     assert adapter.main(["$(touch encoded-shell-marker)"]) == 2
+    assert not (tmp_path / "encoded-shell-marker").exists()
     assert capsys.readouterr().out == ""
 
 
-def test_co_shipped_encoder_uses_bounded_structured_file_without_execution(tmp_path, capsys):
+def test_co_shipped_encoder_uses_bounded_structured_file_without_execution(
+    tmp_path, capsys, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
     source = tmp_path / "input.json"
     value = {"script": "tessie-command", "argv": ["share", "--value", "$(touch nope)"]}
     source.write_text(json.dumps(value))
+
+    class BoundedInput(io.FileIO):
+        def read(self, size=-1):
+            # Allow the payload limit plus one byte to detect a growing file.
+            assert 0 <= size <= 24577, f"unbounded encoder read({size})"
+            return super().read(size)
+
+    monkeypatch.setattr(adapter.os, "fdopen", BoundedInput)
     assert adapter.main(["--encode", str(source)]) == 0
     token = json.loads(capsys.readouterr().out)["base64url"]
     _, argv = adapter.decode_argv(token)
@@ -137,9 +151,11 @@ def test_co_shipped_encoder_uses_bounded_structured_file_without_execution(tmp_p
 def test_encoder_refuses_unsafe_or_invalid_input_files(tmp_path, capsys, kind):
     source = tmp_path / "input.json"
     if kind == "symlink":
-        source.symlink_to(tmp_path / "missing")
+        target = tmp_path / "valid.json"
+        target.write_text(json.dumps({"script": "tessie-command", "argv": []}))
+        source.symlink_to(target)
     elif kind == "oversized":
-        source.write_bytes(b" " * 24577)
+        source.write_text(json.dumps({"script": "tessie-command", "argv": []}).ljust(24577))
     else:
         source.write_text("not JSON")
     assert adapter.main(["--encode", str(source)]) == 2

@@ -204,8 +204,12 @@ def test_dev_fallback_resolves_the_sibling_skill_when_the_mount_is_absent(
 
 
 def test_wake_payloads_carry_no_coordinates() -> None:
-    runner = Scripted(states={"Bradbury": state_reply(12, "Disconnected")})
-    blob = json.dumps(precheck.evaluate(runner, OPS))
+    state = json.loads(state_reply(12, "Disconnected"))
+    state["data"]["drive_state"] = {"latitude": LAT, "active_route_destination": ADDRESS}
+    runner = Scripted(states={"Bradbury": json.dumps(state)})
+    result = precheck.evaluate(runner, OPS)
+    assert result["data"]["alerts"][0]["kind"] == "low_battery_unplugged"
+    blob = json.dumps(result)
     assert str(LAT) not in blob and ADDRESS not in blob
 
 

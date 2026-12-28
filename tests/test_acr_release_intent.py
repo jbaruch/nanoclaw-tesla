@@ -80,6 +80,13 @@ def test_missing_git_revision_fails_without_release_output(
     assert not receipt.exists()
 
 
+@pytest.fixture(autouse=True)
+def fixture_git_environment(monkeypatch):
+    monkeypatch.delenv("GIT_INDEX_FILE", raising=False)
+    for name in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+        monkeypatch.setenv(name, "2020-01-02T12:00:00Z")
+
+
 def git(repo: Path, *args: str) -> str:
     return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
