@@ -70,13 +70,11 @@ Tests use synthetic VINs, a frozen clock and a fake transport; nothing reaches T
 
 The owner enrolls this repository in the existing central review GitHub App. Publication uses the repository `TESSL_TOKEN` secret; never create a broad review token or store CI credentials in `.env`.
 
-Tessl continues to auto-bump and stamp `CHANGELOG.md`. ACR publishes
-independently from the exact `main` push that raises `agent-plugin.yaml`'s
-top-level version in a reviewed release change. Choose an unused version above
-both the current manifest and the latest ACR release. Do not manually bump
-Tessl's manifest for an ACR-only release. Introducing the ACR manifest sets a
-baseline, and dispatches, Tessl bookkeeping and ordinary same-version pushes do
-not release to ACR.
+For a release, set the same unused version in `.tessl-plugin/plugin.json` and
+`agent-plugin.yaml`, and add an entry to `CHANGELOG.md` in the PR. On merge,
+the version increase starts both publishers independently at the triggering
+commit. A same-version push skips both publishers. Retry a failed publisher
+from the original workflow run to release that same source.
 
 The development `jbaruch/coding-policy` dependency pins 0.5.10. This new provider
 is outside the host contract’s enumerated floating-manifest set. No committed

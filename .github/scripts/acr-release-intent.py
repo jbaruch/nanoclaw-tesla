@@ -1,5 +1,6 @@
-"""Emit ACR release intent from the exact before and source Git manifests."""
+"""Emit dual-registry release intent from the exact before and source Git manifests."""
 
+import json
 import os
 import re
 import subprocess
@@ -29,7 +30,13 @@ def main() -> None:
         ["git", "ls-tree", previous_commit, "--", MANIFEST], text=True
     )
     before = manifest_version(previous_commit) if previous_entry else None
-    current = manifest_version(os.environ["SOURCE_COMMIT"])
+    source = os.environ["SOURCE_COMMIT"]
+    current = manifest_version(source)
+    tessl = subprocess.check_output(
+        ["git", "show", f"{source}:.tessl-plugin/plugin.json"], text=True
+    )
+    if json.loads(tessl)["version"] != ".".join(map(str, current)):
+        raise SystemExit("Tessl and ACR manifest versions must match")
     if before is not None and current < before:
         raise SystemExit("ACR release version must increase, not decrease")
     # Adding the manifest establishes the baseline but is not a reviewed bump.

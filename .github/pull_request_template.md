@@ -1,8 +1,5 @@
 ## Plugin release
 
-For changes to `rules/` or `skills/`, include the reviewed ACR version in this PR.
-Tessl auto-bumps on merge. Use the next patch above `.tessl-plugin/plugin.json`
-for `agent-plugin.yaml` when both registries are aligned. For a catch-up release
-use the current Tessl version if it exceeds both the ACR manifest and latest tag.
-
-- [ ] Check the latest ACR tag against both manifests and explain any intentional version difference.
+- [ ] If this PR releases plugin changes, set both `.tessl-plugin/plugin.json` and
+  `agent-plugin.yaml` to the same unused version above the current release and
+  update `CHANGELOG.md`. Leave both versions unchanged for a metadata-only PR.

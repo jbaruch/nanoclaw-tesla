@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.34 — 2026-12-28
+
+- Publish the reviewed plugin version to Tessl and ACR from the same main-branch push.
+
 ## 0.5.33 — 2026-12-28
 
 - fix(mileage): reject reversed scheduled legs before vehicle reads (#57)
