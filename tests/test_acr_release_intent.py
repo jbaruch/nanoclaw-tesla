@@ -26,19 +26,19 @@ INVALID = "must declare one top-level numeric version"
             BASELINE,
             "version: '0.5.9' # same\ndescription: Changed\n",
             "0.5.9",
-            "requested=false\n",
             None,
+            "Bump both manifest versions",
         ),
         (BASELINE, INCREASE, "0.5.9", None, "manifest versions must match"),
         (BASELINE, BASELINE, "0.5.10", None, "manifest versions must match"),
-        (None, BASELINE, "0.5.9", "requested=false\n", None),
+        (None, BASELINE, "0.5.9", None, "Bump both manifest versions"),
         (None, "version: latest\n", "0.5.9", None, INVALID),
         (BASELINE, "version: 0.5.8\n", "0.5.8", None, "must increase, not decrease"),
         (BASELINE, "version: latest\n", "0.5.9", None, INVALID),
         (BASELINE, "version: 0.5.010\n", "0.5.9", None, INVALID),
         (BASELINE, "version: 0.5.10\nversion : 0.5.11\n", "0.5.9", None, INVALID),
         (BASELINE, "artifacts:\n  version: 0.5.10\n", "0.5.9", None, INVALID),
-        ("version: latest\n", INCREASE, "0.5.9", None, INVALID),
+        ("version: latest\n", INCREASE, "0.5.10", None, INVALID),
         (BASELINE, None, "0.5.9", None, "agent-plugin.yaml"),
     ],
 )
@@ -98,9 +98,11 @@ def fixture_revisions(
     git(repo, "config", "user.name", "Fixture")
     git(repo, "config", "user.email", "fixture@example.test")
     git(repo, "config", "commit.gpgsign", "false")
-    previous = commit_manifest(repo, before)
+
     tessl = repo / ".tessl-plugin/plugin.json"
     tessl.parent.mkdir()
+    tessl.write_text(json.dumps({"version": "0.5.9"}), encoding="utf-8")
+    previous = commit_manifest(repo, before)
     tessl.write_text(json.dumps({"version": tessl_version}), encoding="utf-8")
     return previous, commit_manifest(repo, source)
 

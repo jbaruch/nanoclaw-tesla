@@ -1,3 +1,4 @@
+# Configure TESSL_TOKEN at https://github.com/jbaruch/nanoclaw-tesla/settings/secrets/actions
 name: Review & Publish Plugin
 
 on:
@@ -26,6 +27,8 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Test release intent
+        run: python3 -m unittest discover -s tests -p test_release_intent.py
       - name: Check for a coordinated plugin version bump
         id: release
         env:
