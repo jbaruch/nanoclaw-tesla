@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.30 — 2026-12-28
+
+- fix(mileage): consume normalized flight schedules (#55)
+
 ## 0.5.29 — 2026-12-21
 
 - docs(tessie-ops): scope the status-probe note to tessie-read (#54)
