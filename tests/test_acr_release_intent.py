@@ -82,7 +82,11 @@ def test_missing_git_revision_fails_without_release_output(
 
 @pytest.fixture(autouse=True)
 def fixture_git_environment(monkeypatch):
-    monkeypatch.delenv("GIT_INDEX_FILE", raising=False)
+    for name in list(os.environ):
+        if name.startswith("GIT_"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     for name in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
         monkeypatch.setenv(name, "2020-01-02T12:00:00Z")
 
