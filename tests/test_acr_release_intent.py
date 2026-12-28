@@ -1,5 +1,6 @@
 """Test the ACR release decision using synthetic Git histories only."""
 
+import json
 import os
 import subprocess
 import sys
@@ -16,31 +17,40 @@ INVALID = "must declare one top-level numeric version"
 
 
 @pytest.mark.parametrize(
-    ("previous", "candidate", "output", "error"),
+    ("previous", "candidate", "tessl_version", "output", "error"),
     [
-        (BASELINE, INCREASE, "requested=true\n", None),
-        (BASELINE, '"version": 0.5.10\n', "requested=true\n", None),
-        (BASELINE, 'version: 0.5.10\n"version": 0.5.11\n', None, INVALID),
-        (BASELINE, "version: '0.5.9' # same\ndescription: Changed\n", "requested=false\n", None),
-        (None, BASELINE, "requested=false\n", None),
-        (None, "version: latest\n", None, INVALID),
-        (BASELINE, "version: 0.5.8\n", None, "must increase, not decrease"),
-        (BASELINE, "version: latest\n", None, INVALID),
-        (BASELINE, "version: 0.5.010\n", None, INVALID),
-        (BASELINE, "version: 0.5.10\nversion : 0.5.11\n", None, INVALID),
-        (BASELINE, "artifacts:\n  version: 0.5.10\n", None, INVALID),
-        ("version: latest\n", INCREASE, None, INVALID),
-        (BASELINE, None, None, "agent-plugin.yaml"),
+        (BASELINE, INCREASE, "0.5.10", "requested=true\n", None),
+        (BASELINE, '"version": 0.5.10\n', "0.5.10", "requested=true\n", None),
+        (BASELINE, 'version: 0.5.10\n"version": 0.5.11\n', "0.5.9", None, INVALID),
+        (
+            BASELINE,
+            "version: '0.5.9' # same\ndescription: Changed\n",
+            "0.5.9",
+            None,
+            "Bump both manifest versions",
+        ),
+        (BASELINE, INCREASE, "0.5.9", None, "manifest versions must match"),
+        (BASELINE, BASELINE, "0.5.10", None, "manifest versions must match"),
+        (None, BASELINE, "0.5.9", None, "Bump both manifest versions"),
+        (None, "version: latest\n", "0.5.9", None, INVALID),
+        (BASELINE, "version: 0.5.8\n", "0.5.8", None, "must increase, not decrease"),
+        (BASELINE, "version: latest\n", "0.5.9", None, INVALID),
+        (BASELINE, "version: 0.5.010\n", "0.5.9", None, INVALID),
+        (BASELINE, "version: 0.5.10\nversion : 0.5.11\n", "0.5.9", None, INVALID),
+        (BASELINE, "artifacts:\n  version: 0.5.10\n", "0.5.9", None, INVALID),
+        ("version: latest\n", INCREASE, "0.5.10", None, INVALID),
+        (BASELINE, None, "0.5.9", None, "agent-plugin.yaml"),
     ],
 )
 def test_release_intent(
     tmp_path: Path,
     previous: str | None,
     candidate: str | None,
+    tessl_version: str,
     output: str | None,
     error: str | None,
 ) -> None:
-    before, source = fixture_revisions(tmp_path, previous, candidate)
+    before, source = fixture_revisions(tmp_path, previous, candidate, tessl_version)
     # A later commit and dirty worktree must not affect a decision about the push.
     commit_manifest(tmp_path, 'version: "9.0.0"\n')
     (tmp_path / "agent-plugin.yaml").write_text("version: latest\n", encoding="utf-8")
@@ -58,7 +68,7 @@ def test_release_intent(
 def test_missing_git_revision_fails_without_release_output(
     tmp_path: Path, missing_revision: str
 ) -> None:
-    before, source = fixture_revisions(tmp_path, BASELINE, INCREASE)
+    before, source = fixture_revisions(tmp_path, BASELINE, INCREASE, "0.5.10")
     unknown_commit = "a" * 40
     result, receipt = run_gate(
         tmp_path,
@@ -81,12 +91,20 @@ def git(repo: Path, *args: str) -> str:
     return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
 
-def fixture_revisions(repo: Path, before: str | None, source: str | None) -> tuple[str, str]:
+def fixture_revisions(
+    repo: Path, before: str | None, source: str | None, tessl_version: str
+) -> tuple[str, str]:
     git(repo, "init", "-q")
     git(repo, "config", "user.name", "Fixture")
     git(repo, "config", "user.email", "fixture@example.test")
     git(repo, "config", "commit.gpgsign", "false")
-    return commit_manifest(repo, before), commit_manifest(repo, source)
+
+    tessl = repo / ".tessl-plugin/plugin.json"
+    tessl.parent.mkdir()
+    tessl.write_text(json.dumps({"version": "0.5.9"}), encoding="utf-8")
+    previous = commit_manifest(repo, before)
+    tessl.write_text(json.dumps({"version": tessl_version}), encoding="utf-8")
+    return previous, commit_manifest(repo, source)
 
 
 def commit_manifest(repo: Path, manifest: str | None) -> str:

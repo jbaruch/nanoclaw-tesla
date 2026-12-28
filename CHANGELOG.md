@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.35 — 2026-12-28
+
+- ci(release): document Tesla version alignment and skip checklist-only pushes (#58)
+
 ## 0.5.34 — 2026-12-28
 
 - test(ci): audit Tesla tests and parallelize pytest (#59)

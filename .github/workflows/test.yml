@@ -13,6 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Check proposed merge version
+        if: github.event_name == 'pull_request'
+        env:
+          BEFORE: HEAD^1
+          SOURCE_COMMIT: HEAD
+        run: python3 .github/scripts/acr-release-intent.py
 
       # Match the existing passing CI's CPython patch, not a floating input.
       # Renovate's github-actions manager tracks setup-python's python-version;

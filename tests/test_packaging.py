@@ -7,6 +7,8 @@ import hashlib
 import json
 import re
 
+import yaml
+
 from support import ROOT
 
 TRIGGERS_SHA256 = "e10c6b99dddb859c779b7083f5cd4d7622ebaf071b084d62d66ecba33ad11f0e"
@@ -32,8 +34,6 @@ def test_herdr_declaration_is_the_reviewed_artifact_byte_for_byte() -> None:
 def test_plugin_manifest_declares_every_skill_and_rule_that_exists() -> None:
     manifest = json.loads((ROOT / ".tessl-plugin" / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "jbaruch/nanoclaw-tesla"
-    # The canonical publisher owns each stamped version, including this source's
-    # already-published 0.1.1 predecessor; packaging requires valid semver.
     assert re.fullmatch(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", manifest["version"])
     assert manifest["private"] is False
     for skill in manifest["skills"]:
@@ -133,12 +133,17 @@ def test_shipped_code_has_no_wake_or_energy_surface() -> None:
 def test_workflows_reference_files_the_repo_ships() -> None:
     publish = (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
     assert re.search(r"publish-plugin\.yml@[0-9a-f]{40}", publish)
-    assert "publish-mode:" not in publish
-    assert "stamp-changelog: true" in publish
-    assert re.search(r"publish-acr@[0-9a-f]{40}", publish)
-    acr_manifest = (ROOT / "agent-plugin.yaml").read_text()
-    numeric_version = r"^version: (?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$"
-    assert re.search(numeric_version, acr_manifest, re.MULTILINE)
+    jobs = yaml.safe_load(publish)["jobs"]
+    assert jobs["publish"]["with"]["publish-mode"] == "as-is"
+    for publisher in ("publish", "acr"):
+        assert jobs[publisher]["needs"] == "release-intent"
+        assert jobs[publisher]["if"] == "needs.release-intent.outputs.requested == 'true'"
+    acr_step = next(step for step in jobs["acr"]["steps"] if "publish-acr@" in step.get("uses", ""))
+    assert re.search(r"publish-acr@[0-9a-f]{40}", acr_step["uses"])
+    assert acr_step["with"]["source-commit"] == "${{ github.sha }}"
+    acr_manifest = yaml.safe_load((ROOT / "agent-plugin.yaml").read_text())
+    tessl_manifest = json.loads((ROOT / ".tessl-plugin/plugin.json").read_text())
+    assert acr_manifest["version"] == tessl_manifest["version"]
     assert (ROOT / ".github" / "fleet-review-enabled").is_file()
     workflows = ROOT / ".github" / "workflows"
     assert all("FLEET_DISPATCH_TOKEN" not in path.read_text() for path in workflows.glob("*.yml"))
