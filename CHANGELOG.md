@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.32 — 2026-12-28
+
+- test(charge): verify reminders for Travel-assigned cars (#56)
+
 ## 0.5.31 — 2026-12-28
 
 - chore(deps): update non-major dependencies (#51)
