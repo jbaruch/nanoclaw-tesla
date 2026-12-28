@@ -61,10 +61,11 @@ def test_awake_vehicle_still_reads_the_cache() -> None:
 
 
 def test_status_read_stops_after_the_probe() -> None:
-    transport = standard_transport()
+    transport = standard_transport(status="waiting_for_sleep")
     result = read_vehicle(
         TessieClient(transport), vehicle_for(transport), "status", include_location=False
     )
+    assert result["vehicle_status"] == "waiting_for_sleep"
     assert "data" not in result
     assert transport.paths().count(f"/{RUSTLER}/state") == 0
 

@@ -16,6 +16,11 @@ from tessie_native import NativeIPC, NativeTransport, unavailable
 ID = "00112233445566778899aabbccddeeff"
 
 
+@pytest.fixture(autouse=True)
+def default_session(monkeypatch):
+    monkeypatch.delenv("NANOCLAW_SESSION_NAME", raising=False)
+
+
 def ipc_fixture(tmp_path: Path, response: object):
     (tmp_path / "tasks").mkdir()
     (tmp_path / "input").mkdir()
@@ -78,9 +83,11 @@ def test_time_sensitive_session_refuses_unrelated_tessie_operations(tmp_path, mo
     ],
 )
 def test_native_rejects_malformed_or_unsupported_contract_without_echo(tmp_path, reply):
-    ipc, _ = ipc_fixture(tmp_path, reply)
+    ipc, observed = ipc_fixture(tmp_path, reply)
     with pytest.raises(TessieError) as error:
         ipc.call("policy", 1)
+    assert len(observed) == 1
+    assert error.value.code == ("host_denied" if "error" in reply else "host_contract")
     assert "PRIVATE_SENTINEL" not in str(error.value)
 
 
