@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import shlex
 import shutil
@@ -131,6 +132,14 @@ def test_co_shipped_encoder_uses_bounded_structured_file_without_execution(
     source = tmp_path / "input.json"
     value = {"script": "tessie-command", "argv": ["share", "--value", "$(touch nope)"]}
     source.write_text(json.dumps(value))
+
+    class BoundedInput(io.FileIO):
+        def read(self, size=-1):
+            # Allow the payload limit plus one byte to detect a growing file.
+            assert 0 <= size <= 24577, f"unbounded encoder read({size})"
+            return super().read(size)
+
+    monkeypatch.setattr(adapter.os, "fdopen", BoundedInput)
     assert adapter.main(["--encode", str(source)]) == 0
     token = json.loads(capsys.readouterr().out)["base64url"]
     _, argv = adapter.decode_argv(token)
