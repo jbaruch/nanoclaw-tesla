@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.34 — 2026-12-28
+
+- test(ci): audit Tesla tests and parallelize pytest (#59)
+
 ## 0.5.33 — 2026-12-28
 
 - fix(mileage): reject reversed scheduled legs before vehicle reads (#57)
