@@ -22,7 +22,7 @@ Merged source is not an installed plugin and a passing test suite is not a live 
 | Skill | Purpose |
 | --- | --- |
 | `tessie-ops` | Action router: list vehicles, inspect the allowlist, read state, read location, preview and run controls, confirm state, tag drives |
-| `tessie-charge` | Native next-day charge planning, private status and reusable measured departure estimates; cadence remains unenrolled |
+| `tessie-charge` | Native next-day planning for [the car assigned to each drive](docs/setup.md#charging-for-a-shared-schedule), private status and measured departure estimates. The host operator owns enrollment and cadence. |
 | `tessie-running-late` | Event-specific approval, native three-minute polling and a shared two-message limit across owner and approved recipient |
 | `tessie-brief` | Read-only deterministic vehicle lines for morning gather, with explicit unknown coverage and no vehicle wake or controls. Callers must read the [vehicle brief host contract](skills/tessie-brief/references/host-contract.md). |
 | `tessie-watch` | Daily precheck that wakes the agent only for a low unplugged battery, a credential or API failure, or unreadable state |
