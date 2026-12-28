@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.33 — 2026-12-28
+
+- fix(mileage): reject reversed scheduled legs before vehicle reads (#57)
+
 ## 0.5.32 — 2026-12-28
 
 - test(charge): verify reminders for Travel-assigned cars (#56)
