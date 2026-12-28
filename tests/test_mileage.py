@@ -1,8 +1,7 @@
-"""Replay documented Tessie/TripIt shapes; booking rows are explicit extractions.
+"""Replay documented Tessie drives and normalized schedules; booking rows are explicit extractions.
 
 Shape evidence: https://developer.tessie.com/reference/get-drives (results,
-started_at/ended_at, odometer_distance, tag) and
-https://tripit.github.io/api/doc/v1/ (AirObject/Segment/StartDateTime).
+started_at/ended_at, odometer_distance, tag).
 Fixtures are synthetic; no live account, booking, vehicle or provider writes.
 """
 
@@ -39,12 +38,12 @@ def epoch(value):
 
 def segment(date, time, origin, destination, number, arrival_date, arrival_time, offset):
     return {
-        "StartDateTime": {"date": date, "time": time, "utc_offset": offset},
-        "EndDateTime": {"date": arrival_date, "time": arrival_time, "utc_offset": offset},
-        "start_airport_code": origin,
-        "end_airport_code": destination,
-        "marketing_airline_code": "DL",
-        "marketing_flight_number": number,
+        "departure": f"{date}T{time}{offset}",
+        "arrival": f"{arrival_date}T{arrival_time}{offset}",
+        "from": origin,
+        "to": destination,
+        "airline": "DL",
+        "number": number,
     }
 
 
@@ -74,36 +73,28 @@ def sources():
                 ],
             }
         ],
-        "tripit": {
-            "AirObject": [
-                {
-                    "id": "1413",
-                    "trip_id": "426",
-                    "Segment": [
-                        segment(
-                            "2025-11-01",
-                            "10:00:00",
-                            "BNA",
-                            "SEA",
-                            "123",
-                            "2025-11-01",
-                            "14:00:00",
-                            "-05:00",
-                        ),
-                        segment(
-                            "2025-11-05",
-                            "14:00:00",
-                            "SEA",
-                            "BNA",
-                            "321",
-                            "2025-11-05",
-                            "18:00:00",
-                            "-06:00",
-                        ),
-                    ],
-                }
-            ]
-        },
+        "itinerary": [
+            segment(
+                "2025-11-01",
+                "10:00:00",
+                "BNA",
+                "SEA",
+                "123",
+                "2025-11-01",
+                "14:00:00",
+                "-05:00",
+            ),
+            segment(
+                "2025-11-05",
+                "14:00:00",
+                "SEA",
+                "BNA",
+                "321",
+                "2025-11-05",
+                "18:00:00",
+                "-06:00",
+            ),
+        ],
     }
 
 
@@ -174,7 +165,7 @@ def execute(tmp_path, data, drives, *, second=None, chat=None, include_location=
 
 def test_verified_replacement_excludes_superseded_return(tmp_path):
     data = sources()
-    itinerary = data["tripit"]["AirObject"][0]["Segment"]
+    itinerary = data["itinerary"]
     replacement = segment(
         "2025-11-04",
         "14:00:00",
@@ -244,26 +235,13 @@ def test_both_airport_legs_csv_and_cached_reads(tmp_path, tag):
     }
 
 
-def test_tripit_single_digit_utc_offset_keeps_both_legs(tmp_path):
-    # TripIt v1 documents utc_offset values such as -8:00 (one-digit hour).
-    data = sources()
-    segments = data["tripit"]["AirObject"][0]["Segment"]
-    for seg, offset in zip(segments, ("-5:00", "-6:00"), strict=True):
-        for field in ("StartDateTime", "EndDateTime"):
-            seg[field]["utc_offset"] = offset
-    code, result, err, _ = execute(tmp_path, data, round_trip())
-    assert code == 0 and not err and result is not None
-    assert [row["drive_id"] for row in result["business"]] == [10001, 10002]
-    assert result["ambiguous"] == []
-
-
 @pytest.mark.parametrize("tag", [0, False, 1, True, [], {}, ["Business"], {"tag": "Business"}])
 def test_malformed_drive_tag_fails_without_partial_csv_or_writes(tmp_path, tag):
     rows = round_trip()
     rows[1]["tag"] = tag
     code, result, err, transport = execute(tmp_path, sources(), rows)
     assert code == 1 and result is None
-    assert "refresh complete TripIt/Tessie source data" in err
+    assert "refresh complete itinerary and Tessie source data" in err
     assert all(call["method"] == "GET" for call in transport.calls)
 
 
@@ -534,8 +512,9 @@ def test_actual_arrival_extends_history_but_drive_start_still_selects_month(tmp_
     data, rows = sources(), round_trip()
     booked_return = data["bookings"][0]["flights"][1]
     booked_return["date"] = "2025-11-30"
-    itinerary = data["tripit"]["AirObject"][0]["Segment"][1]
-    itinerary["StartDateTime"]["date"] = itinerary["EndDateTime"]["date"] = booked_return["date"]
+    itinerary = data["itinerary"][1]
+    for field in ("departure", "arrival"):
+        itinerary[field] = booked_return["date"] + itinerary[field][10:]
     data["actual_times"] = [dict(booked_return, arrived_at="2025-12-01T05:00:00-06:00")]
     rows[1].update(
         started_at=epoch("2025-12-01T10:00:00-06:00"), ended_at=epoch("2025-12-01T10:30:00-06:00")
@@ -609,9 +588,9 @@ def test_missing_required_center_fails_without_csv_or_vehicle_reads(tmp_path, wr
 def test_competing_airport_drives_across_months_need_confirmation(tmp_path, month, expected, leg):
     data = sources()
     data["month"] = month
-    segments = data["tripit"]["AirObject"][0]["Segment"]
+    segments = data["itinerary"]
     if leg == "departure":
-        segments[0]["StartDateTime"]["time"] = "02:00:00"
+        segments[0]["departure"] = "2025-11-01T02:00:00-05:00"
         times = [
             ("2025-10-31T22:00:00-05:00", "2025-10-31T22:30:00-05:00"),
             ("2025-11-01T00:00:00-05:00", "2025-11-01T00:30:00-05:00"),
@@ -619,12 +598,11 @@ def test_competing_airport_drives_across_months_need_confirmation(tmp_path, mont
         origin, destination = "Home", "Nashville International Airport"
     else:
         data["bookings"][0]["flights"][0]["date"] = "2025-10-29"
-        for field in ("StartDateTime", "EndDateTime"):
-            segments[0][field]["date"] = "2025-10-29"
-            segments[1][field]["date"] = "2025-10-31"
+        for field in ("departure", "arrival"):
+            segments[0][field] = "2025-10-29" + segments[0][field][10:]
+            segments[1][field] = "2025-10-31" + segments[1][field][10:]
         data["bookings"][0]["flights"][1]["date"] = "2025-10-31"
-        segments[1]["EndDateTime"]["time"] = "23:00:00"
-        segments[1]["EndDateTime"]["utc_offset"] = "-05:00"
+        segments[1]["arrival"] = "2025-10-31T23:00:00-05:00"
         times = [
             ("2025-10-31T23:15:00-05:00", "2025-10-31T23:45:00-05:00"),
             ("2025-11-01T00:30:00-05:00", "2025-11-01T01:00:00-05:00"),
@@ -645,19 +623,24 @@ def test_competing_airport_drives_across_months_need_confirmation(tmp_path, mont
             assert int(call["query"]["to"]) > rows[1]["started_at"]
 
 
-@pytest.mark.parametrize("with_air", [False, True])
-def test_tripit_error_fails_without_partial_csv_or_vehicle_reads(tmp_path, with_air):
+@pytest.mark.parametrize("invalid", ["shape", "offset", "extra"])
+def test_invalid_itinerary_fails_before_vehicle_reads(tmp_path, invalid):
     data = sources()
-    if not with_air:
-        data["tripit"] = {}
-    data["tripit"]["Error"] = {"code": "500", "description": "Unavailable"}
+    if invalid == "shape":
+        data["itinerary"] = {}
+    elif invalid == "offset":
+        data["itinerary"].append(
+            dict(data["itinerary"][0], number="999", departure="2025-11-01T10:00:00")
+        )
+    else:
+        data["itinerary"][0]["private_id"] = "unexpected"
     code, result, err, transport = execute(tmp_path, data, round_trip())
     assert code == 1 and result is None
-    assert "refresh complete TripIt/Tessie source data" in err
+    assert "refresh complete itinerary and Tessie source data" in err
     assert transport.calls == []
 
 
-@pytest.mark.parametrize("field", ["start_airport_code", "end_airport_code"])
+@pytest.mark.parametrize("field", ["from", "to"])
 @pytest.mark.parametrize("code", [None, "", "bna", "BNAA", 123, "missing"])
 def test_invalid_airport_code_fails_before_personal_drive_can_match(tmp_path, field, code):
     data = sources()
@@ -668,7 +651,7 @@ def test_invalid_airport_code_fails_before_personal_drive_can_match(tmp_path, fi
         del unbooked[field]
     else:
         unbooked[field] = code
-    data["tripit"]["AirObject"][0]["Segment"].insert(0, unbooked)
+    data["itinerary"].insert(0, unbooked)
     personal = drive(
         20001, "2025-11-01T06:00:00-05:00", "2025-11-01T06:30:00-05:00", "Home", "Friend's House"
     )
@@ -755,7 +738,7 @@ def test_boundary_competitor_regression_makes_no_status_reads(tmp_path):
             "Nashville International Airport",
         ),
     ]
-    data["tripit"]["AirObject"][0]["Segment"][0]["StartDateTime"]["time"] = "06:30:00"
+    data["itinerary"][0]["departure"] = "2025-11-01T06:30:00-05:00"
     code, result, err, transport = execute(tmp_path, data, rows[:1], second=rows[1:])
     assert code == 0 and not err and result is not None
     assert [r["drive_id"] for r in result["ambiguous"]] == [10002]
@@ -765,7 +748,7 @@ def test_boundary_competitor_regression_makes_no_status_reads(tmp_path):
 
 def test_month_with_no_trips_or_stays_makes_no_fleet_requests(tmp_path):
     data = sources()
-    data.update(bookings=[], airport_centers={}, tripit={})
+    data.update(bookings=[], airport_centers={}, itinerary=[])
     code, result, err, transport = execute(tmp_path, data, round_trip())
     assert code == 0 and not err and result is not None
     assert result["business"] == [] and result["ambiguous"] == []
@@ -789,7 +772,7 @@ def test_empty_month_on_native_path_makes_no_broker_requests(tmp_path):
     out = io.StringIO()
     rt = Runtime(client=TessieClient(NativeTransport(ipc)), out=out, err=io.StringIO())
     data = sources()
-    data.update(bookings=[], airport_centers={}, tripit={})
+    data.update(bookings=[], airport_centers={}, itinerary=[])
     path = tmp_path / "input.json"
     path.write_text(json.dumps(data))
     assert mileage.main([str(path)], runtime=rt) == 0
@@ -857,7 +840,7 @@ def test_competitors_outside_fixed_month_window_need_confirmation(
 ):
     data = sources()
     data["month"] = month
-    data["tripit"]["AirObject"][0]["Segment"][0]["StartDateTime"]["time"] = departure
+    data["itinerary"][0]["departure"] = f"2025-11-01T{departure}-05:00"
     rows = [
         drive(10001 + i, begin, end, "Home", "Nashville International Airport")
         for i, (begin, end) in enumerate(times)
@@ -890,7 +873,9 @@ def hotel_stay():
 
 
 def test_hotel_only_stay_uses_exact_city_and_local_endpoint_date(tmp_path):
-    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[hotel_stay()])
+    data = dict(
+        sources(), bookings=[], itinerary=[], airport_centers={}, hotel_stays=[hotel_stay()]
+    )
     arrive = drive(
         30001,
         "2025-11-09T23:55:00-06:00",
@@ -940,7 +925,7 @@ def test_louisville_hotel_dates_use_verified_zone_in_chicago_report(tmp_path, da
         check_in="2025-11-01" if date_only else "2025-11-01T15:00:00-04:00",
         check_out="2025-11-03" if date_only else "2025-11-03T11:00:00-05:00",
     )
-    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[stay])
+    data = dict(sources(), bookings=[], itinerary=[], airport_centers={}, hotel_stays=[stay])
     arrive = drive(
         30001,
         "2025-11-01T21:45:00-05:00",
@@ -976,7 +961,7 @@ def test_next_month_hotel_check_in_matches_only_in_drive_start_month(tmp_path):
         check_in="2025-12-01T15:00:00-05:00",
         check_out="2025-12-02T11:00:00-05:00",
     )
-    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[stay])
+    data = dict(sources(), bookings=[], itinerary=[], airport_centers={}, hotel_stays=[stay])
     row = drive(
         30001,
         "2025-11-30T21:30:00-06:00",
@@ -1078,7 +1063,9 @@ def test_drive_matching_both_airport_and_hotel_cannot_enter_csv_unconfirmed(tmp_
 
 
 def test_hotel_confirmation_cannot_select_between_identical_candidate_keys(tmp_path, monkeypatch):
-    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[hotel_stay()])
+    data = dict(
+        sources(), bookings=[], itinerary=[], airport_centers={}, hotel_stays=[hotel_stay()]
+    )
     row = drive(
         30001,
         "2025-11-10T08:00:00-06:00",
@@ -1108,7 +1095,7 @@ def test_hotel_checkout_uses_local_date_before_fall_back(tmp_path):
         check_in="2025-11-01T15:00:00-04:00",
         check_out="2025-11-02T11:00:00-05:00",
     )
-    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[stay])
+    data = dict(sources(), bookings=[], itinerary=[], airport_centers={}, hotel_stays=[stay])
     row = drive(
         30001,
         "2025-11-02T00:30:00-04:00",
@@ -1123,7 +1110,7 @@ def test_hotel_checkout_uses_local_date_before_fall_back(tmp_path):
 
 def test_same_day_hotel_accepts_ordered_local_instants(tmp_path):
     stay = hotel_stay() | {"check_out": "2025-11-10T17:00:00-06:00"}
-    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[stay])
+    data = dict(sources(), bookings=[], itinerary=[], airport_centers={}, hotel_stays=[stay])
     code, result, err, _ = execute(tmp_path, data, [])
     assert code == 0 and result is not None and not err
 
@@ -1142,7 +1129,7 @@ def test_same_day_hotel_accepts_ordered_local_instants(tmp_path):
 )
 def test_invalid_hotel_stays_fail_before_vehicle_reads(tmp_path, change):
     stay = hotel_stay()
-    data = dict(sources(), bookings=[], tripit={}, airport_centers={}, hotel_stays=[stay])
+    data = dict(sources(), bookings=[], itinerary=[], airport_centers={}, hotel_stays=[stay])
     if change == "not array":
         data["hotel_stays"] = stay
     elif change == "extra field":
@@ -1162,31 +1149,20 @@ def test_invalid_hotel_stays_fail_before_vehicle_reads(tmp_path, change):
 
 
 @pytest.mark.parametrize("field", ["number", "date", "from", "airline"])
-def test_booking_missing_from_tripit_is_source_gap(tmp_path, field):
+def test_booking_missing_from_itinerary_is_source_gap(tmp_path, field):
     data = sources()
     data["bookings"][0]["flights"][0][field] = "mismatch"
     code, result, err, transport = execute(tmp_path, data, round_trip())
     assert code == 1 and result is None
-    assert "missing from TripIt" in err and "mismatch" in err
+    assert "missing from the itinerary" in err and "mismatch" in err
     assert not any(c["path"].endswith("/drives") for c in transport.calls)
-
-
-def test_verified_segment_without_airline_code_reports_missing_evidence(tmp_path):
-    # TripIt v1 AirObject may carry marketing_airline without marketing_airline_code.
-    data = sources()
-    unmatched = data["tripit"]["AirObject"][0]["Segment"][1]
-    del unmatched["marketing_airline_code"]
-    unmatched["marketing_airline"] = "Delta"
-    code, result, err, transport = execute(tmp_path, data, round_trip())
-    assert code == 1 and result is None and "missing from TripIt" in err
-    assert transport.calls == []
 
 
 def test_trip_crossing_month_boundary_retains_return_and_midnight_pickup(tmp_path):
     data = sources()
     data["bookings"][0]["flights"][0]["date"] = "2025-10-31"
-    data["tripit"]["AirObject"][0]["Segment"][0]["StartDateTime"]["date"] = "2025-10-31"
-    data["tripit"]["AirObject"][0]["Segment"][1]["EndDateTime"]["time"] = "23:30:00"
+    data["itinerary"][0]["departure"] = "2025-10-31T10:00:00-05:00"
+    data["itinerary"][1]["arrival"] = "2025-11-05T23:30:00-06:00"
     row = drive(
         10002,
         "2025-11-06T00:30:00-06:00",
@@ -1199,14 +1175,12 @@ def test_trip_crossing_month_boundary_retains_return_and_midnight_pickup(tmp_pat
     assert result["business"][0]["date"] == "2025-11-06"
 
 
-def test_singleton_tripit_and_csv_formula_escaping(tmp_path):
+def test_single_flight_and_csv_formula_escaping(tmp_path):
     data = sources()
     data["airport_centers"]["SEA"] = {"latitude": 11, "longitude": 21}
     data["bookings"][0]["purpose"] = '=HYPERLINK("https://example.invalid")'
-    air = data["tripit"]["AirObject"][0]
-    air["Segment"] = air["Segment"][0]
+    data["itinerary"].pop()
     data["bookings"][0]["flights"].pop()
-    data["tripit"]["AirObject"] = air
     rows = round_trip()[:1]
     rows[0]["starting_location"] = "@formula\nsecond line"
     code, result, _, _ = execute(tmp_path, data, rows)
@@ -1319,7 +1293,7 @@ def test_empty_booking_is_not_a_complete_itinerary(tmp_path):
     data["bookings"][0]["flights"] = []
     code, result, err, transport = execute(tmp_path, data, round_trip())
     assert code == 1 and result is None
-    assert "refresh complete TripIt/Tessie source data" in err
+    assert "refresh complete itinerary and Tessie source data" in err
     assert not transport.calls
 
 
@@ -1335,12 +1309,9 @@ def test_independent_bookings_stay_separate_in_shared_schedule_group():
     assert not any(trip["closed"] for trip in trips)
 
 
-def test_booking_spanning_schedule_groups_keeps_its_return(tmp_path):
+def test_reversed_schedule_keeps_booking_return(tmp_path):
     data = sources()
-    air = data["tripit"]["AirObject"][0]
-    outbound, back = air["Segment"]
-    air["Segment"] = [outbound]
-    data["tripit"]["AirObject"].append({**air, "trip_id": "other", "Segment": [back]})
+    data["itinerary"].reverse()
     code, result, err, transport = execute(tmp_path, data, round_trip())
     assert code == 0 and not err and result is not None
     assert [row["drive_id"] for row in result["business"]] == [10001, 10002]
@@ -1352,17 +1323,16 @@ def test_booking_spanning_schedule_groups_keeps_its_return(tmp_path):
 @pytest.mark.parametrize("conflict", [False, True])
 def test_duplicate_schedule_flight_requires_matching_times(tmp_path, reverse, conflict):
     data = sources()
-    air = data["tripit"]["AirObject"][0]
-    back = air["Segment"][1]
-    duplicate = {**back, "EndDateTime": dict(back["EndDateTime"])}
+    duplicate = data["itinerary"][1].copy()
     if conflict:
-        duplicate["EndDateTime"]["time"] = "09:00:00"
-    groups = [air, {**air, "trip_id": "other", "Segment": [duplicate]}]
-    data["tripit"]["AirObject"] = list(reversed(groups)) if reverse else groups
+        duplicate["arrival"] = "2025-11-05T19:00:00-06:00"
+    data["itinerary"].append(duplicate)
+    if reverse:
+        data["itinerary"].reverse()
     code, result, err, transport = execute(tmp_path, data, round_trip())
     if conflict:
         assert code == 1 and result is None
-        assert "conflicting TripIt times" in err
+        assert "conflicting scheduled times" in err
         assert not transport.calls
     else:
         assert code == 0 and result is not None and not err
