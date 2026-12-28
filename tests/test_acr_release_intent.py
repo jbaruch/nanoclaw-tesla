@@ -1,13 +1,13 @@
 """Test the ACR release decision using synthetic Git histories only."""
 
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from git_env import git_env
 from support import ROOT
 
 SCRIPT = ROOT / ".github/scripts/acr-release-intent.py"
@@ -80,15 +80,8 @@ def test_missing_git_revision_fails_without_release_output(
     assert not receipt.exists()
 
 
-@pytest.fixture(autouse=True)
-def fixture_git_environment(monkeypatch):
-    monkeypatch.delenv("GIT_INDEX_FILE", raising=False)
-    for name in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
-        monkeypatch.setenv(name, "2020-01-02T12:00:00Z")
-
-
 def git(repo: Path, *args: str) -> str:
-    return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+    return subprocess.check_output(["git", *args], cwd=repo, env=git_env(repo), text=True).strip()
 
 
 def fixture_revisions(
@@ -124,7 +117,7 @@ def run_gate(repo: Path, before: str, source: str) -> tuple[subprocess.Completed
         [sys.executable, str(SCRIPT)],
         cwd=repo,
         env={
-            **os.environ,
+            **git_env(repo),
             "BEFORE": before,
             "SOURCE_COMMIT": source,
             "GITHUB_OUTPUT": str(receipt),
