@@ -36,8 +36,10 @@ vehicle wake, bypass the cache or run charging poll to complete this summary.
 
 ## Step 3 — Use only proved lines
 
-In the morning brief, include each returned line once. Omit the vehicle section
-when `lines` is empty. Leave coverage notes out of the brief and let it handle delivery.
-For standalone owner requests, give the lines and state missing coverage even if
-there are no lines. Keep unknown checks separate from proved lines; never infer open firmware alerts
-from history or an available software update. Finish here.
+Return each proved line once. Separately report partial coverage, unavailable
+active firmware status (`firmware_active_status`) and each vehicle’s `unknown_checks`,
+even with empty `lines`. Never infer an all-clear or an open alert from history or updates.
+
+Give the owner both parts on direct requests. For morning runs, pass both to
+the brief. Its format controls delivery and omits the vehicle section when
+`lines` is empty. Send no separate notice. Finish here.

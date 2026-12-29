@@ -17,7 +17,9 @@ enters the execution command;
 never insert raw aliases, destinations, tags or confirmation text into shell source.
 The adapter preserves the selected CLI's output and exit contract.
 
-Every Tessie call is one of the scripts below. Their docstrings own arguments, output shape and exit codes; this skill names which script serves which intent. Production scripts use the version-1 native host broker; missing authority denies without HTTP fallback. Protected host policy grants vehicle/chat access. The existing OneCLI gateway injects the vaulted key; never ask for or print a token (`rules/tessie-credentials.md`). Exit 4 means the allowlist or chat authorization denied the request: report the `denied_reason` and stop. On `selector_required`, ask which vehicle and repeat the selected step after the reply. Step 7 handles its own control statuses. Any other non-zero exit: report the stderr diagnostic and stop.
+Every Tessie call is one of the scripts below. Their docstrings own arguments, output shape and exit codes; this skill names which script serves which intent. Production scripts use the version-1 native host broker; missing authority denies without HTTP fallback. Protected host policy grants vehicle/chat access. The existing OneCLI gateway injects the vaulted key; never ask for or print a token (`rules/tessie-credentials.md`).
+
+On exit 4 with `choose a vehicle with --vehicle` on stderr, ask the user to choose from the addressable aliases. Wait for their choice, then repeat the read or preview with that alias. Never replay a command. For every other exit 4, report stderr and stop. Use Step 7 for control results. On other failures, report stderr and stop.
 
 Before listing or selecting vehicles, checking or explaining the allowlist, or
 relying on current admission for a read or control, read
@@ -85,7 +87,7 @@ python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 
 Encoded input: `script: "tessie-read"`, `argv: ["drivers", "--vehicle", alias]`. Every argv value is a string.
 
-Drivers are owner-only. Exit 4 is final; report it and stop.
+Drivers are owner-only. Apply the vehicle selection and denial rules above.
 
 ## Step 6 — Preview A Control
 
@@ -98,7 +100,7 @@ python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 
 Encoded input: `script: "tessie-command"`, `argv: [action, "--vehicle", alias, "--dry-run"] plus the action parameters`. Every argv value is a string.
 
-`<action>` is `lock`, `unlock`, `start_climate`, `stop_climate`, `set_temperatures` (`--temperature`), `start_charging`, `stop_charging`, `set_charge_limit` (`--percent`), `share` (`--value`) or `flash`. State the vehicle (alias and VIN suffix) and the action to the user. Destination sharing also requires an owner chat; the script refuses other chats before a plan or effect. Proceed immediately to Step 7 only when the user specified the vehicle, action and parameters or approved that exact preview. Otherwise ask for approval of the preview, including any default vehicle, and wait before Step 7. Stop on refusal.
+`<action>` is `lock`, `unlock`, `start_climate`, `stop_climate`, `set_temperatures` (`--temperature`), `start_charging`, `stop_charging`, `set_charge_limit` (`--percent`), `share` (`--value`) or `flash`. Show the alias, VIN suffix, action and parameters. Destination sharing also requires an owner chat; the script refuses other chats before a plan or effect. Proceed immediately to Step 7 only when the user specified the vehicle, action and parameters or approved that exact preview. Otherwise ask for approval of the preview, including any default vehicle, and wait before Step 7. Stop on refusal.
 
 ## Step 7 — Run A Control
 
@@ -147,8 +149,8 @@ Encoded input: `script: "tessie-command"`, `argv: ["set_drive_tag", "--drives", 
 
 ## Step 10 — Apply Drive Tags
 
-Use after the preview has been shown and the user's request authorizes those
-drive IDs, tag and vehicle. Pass the exact `confirm_with` phrase from the plan.
+Use only when the original request or approval of the Step 9 preview covers
+those exact drive IDs, tag and vehicle. Pass the exact `confirm_with` phrase from the plan.
 
 ```bash
 python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" --encode /tmp/tessie-argv-input.json
