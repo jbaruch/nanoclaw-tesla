@@ -19,7 +19,7 @@ The adapter preserves the selected CLI's output and exit contract.
 
 Every Tessie call is one of the scripts below. Their docstrings own arguments, output shape and exit codes; this skill names which script serves which intent. Production scripts use the version-1 native host broker; missing authority denies without HTTP fallback. Protected host policy grants vehicle/chat access. The existing OneCLI gateway injects the vaulted key; never ask for or print a token (`rules/tessie-credentials.md`).
 
-On exit 4 with `choose a vehicle with --vehicle` on stderr, ask the user to choose from the addressable aliases. Wait for their choice, then repeat the read or preview with that alias. Never replay a command. For every other exit 4, report stderr and stop. Use Step 7 for control results. On other failures, report stderr and stop.
+On exit 4 with stdout JSON `reason: "selector_required"`, ask the user to choose one of the returned `aliases` and finish here. On their choice, start a fresh read or preview with that alias. For every other exit 4, including no addressable vehicle, report the diagnostic and finish here. Never replay a command. Use Step 7 for control results. On other failures, report stderr and stop.
 
 Before listing or selecting vehicles, checking or explaining the allowlist, or
 relying on current admission for a read or control, read

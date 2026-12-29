@@ -104,6 +104,18 @@ def test_allowlist_resolve_denies_a_driver_car_with_a_reason(tmp_path: Path) -> 
 # --- tessie-read ---------------------------------------------------------------------
 
 
+def test_selector_returns_distinct_aliases_or_reports_no_vehicles(tmp_path: Path) -> None:
+    doc = allowlist_document(default_vehicle=None)
+    doc["vehicles"][0]["alias"] = "A, B"
+    code, out, err, _ = run(reader, ["state"], tmp_path, document=doc)
+    assert code == 4 and "choose a vehicle" in err
+    assert parse(out) == {"reason": "selector_required", "aliases": ["A, B", "Bradbury"]}
+    doc["vehicles"] = [{"vin": POWERSLAVE, "alias": "Unavailable"}]
+    code, out, err, _ = run(reader, ["state"], tmp_path, document=doc)
+    assert (code, out) == (4, "")
+    assert "no vehicle is currently addressable" in err
+
+
 def test_read_state_from_a_sleeping_car_uses_cache_and_redacts(tmp_path: Path) -> None:
     transport = standard_transport(status="asleep")
     code, out, _, transport = run(reader, ["state"], tmp_path, transport, chat=READ_CHAT)
