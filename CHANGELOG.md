@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.38 — 2026-12-29
+
+- Point Tessie Watch failure alerts to the setup guide shipped with Tessie Ops.
+
 ## 0.5.37 — 2026-12-29
 
 - fix(skills): clarify vehicle approval and brief coverage
