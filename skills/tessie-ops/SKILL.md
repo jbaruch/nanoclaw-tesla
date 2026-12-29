@@ -17,7 +17,7 @@ enters the execution command;
 never insert raw aliases, destinations, tags or confirmation text into shell source.
 The adapter preserves the selected CLI's output and exit contract.
 
-Every Tessie call is one of the scripts below. Their docstrings own arguments, output shape and exit codes; this skill names which script serves which intent. Production scripts use the version-1 native host broker; missing authority denies without HTTP fallback. Protected host policy grants vehicle/chat access. The existing OneCLI gateway injects the vaulted key; never ask for or print a token (`rules/tessie-credentials.md`). Exit 4 means the allowlist or chat authorization denied the request: report the `denied_reason` and stop. Any other non-zero exit: report the stderr diagnostic and stop.
+Every Tessie call is one of the scripts below. Their docstrings own arguments, output shape and exit codes; this skill names which script serves which intent. Production scripts use the version-1 native host broker; missing authority denies without HTTP fallback. Protected host policy grants vehicle/chat access. The existing OneCLI gateway injects the vaulted key; never ask for or print a token (`rules/tessie-credentials.md`). Exit 4 means the allowlist or chat authorization denied the request: report the `denied_reason` and stop. On `selector_required`, ask which vehicle and repeat the selected step after the reply. Step 7 handles its own control statuses. Any other non-zero exit: report the stderr diagnostic and stop.
 
 Before listing or selecting vehicles, checking or explaining the allowlist, or
 relying on current admission for a read or control, read
@@ -59,7 +59,7 @@ python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 
 Encoded input: `script: "tessie-read"`, `argv: [kind, "--vehicle", alias]`. Every argv value is a string.
 
-`<kind>` is `status`, `state`, `battery`, `tire_pressure`, `firmware_alerts`, `consumption_since_charge`, `last_idle_state` or `drives`. The read uses Tessie's cache and never wakes the car; if `vehicle_status` is not `awake`, say the data comes from cache. Omit `--vehicle` to use the default vehicle; ask the user when the script reports `selector_required`.
+`<kind>` is `status`, `state`, `battery`, `tire_pressure`, `firmware_alerts`, `consumption_since_charge`, `last_idle_state` or `drives`. The read uses Tessie's cache and never wakes the car; if `vehicle_status` is not `awake`, say the data comes from cache. Omit `--vehicle` to use the default vehicle.
 
 ## Step 4 — Read Location
 
@@ -98,7 +98,7 @@ python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" <BASE64URL>
 
 Encoded input: `script: "tessie-command"`, `argv: [action, "--vehicle", alias, "--dry-run"] plus the action parameters`. Every argv value is a string.
 
-`<action>` is `lock`, `unlock`, `start_climate`, `stop_climate`, `set_temperatures` (`--temperature`), `start_charging`, `stop_charging`, `set_charge_limit` (`--percent`), `share` (`--value`) or `flash`. State the vehicle (alias and VIN suffix) and the action to the user. Destination sharing also requires an owner chat; the script refuses other chats before a plan or effect. Proceed immediately to Step 7 when the user's request already authorizes that action on that vehicle. Otherwise finish here and wait for the missing authorization.
+`<action>` is `lock`, `unlock`, `start_climate`, `stop_climate`, `set_temperatures` (`--temperature`), `start_charging`, `stop_charging`, `set_charge_limit` (`--percent`), `share` (`--value`) or `flash`. State the vehicle (alias and VIN suffix) and the action to the user. Destination sharing also requires an owner chat; the script refuses other chats before a plan or effect. Proceed immediately to Step 7 only when the user specified the vehicle, action and parameters or approved that exact preview. Otherwise ask for approval of the preview, including any default vehicle, and wait before Step 7. Stop on refusal.
 
 ## Step 7 — Run A Control
 
@@ -136,7 +136,7 @@ Pass the earlier control's `sent_at_epoch` (unix seconds), plus `--temperature` 
 Use when the user asks to tag drives for later reporting. Show the plan's
 vehicle, drive IDs and tag to the user. Proceed immediately to Step 10 when the
 original request already authorizes those drive IDs, tag and vehicle. Otherwise
-finish here and wait for the missing authorization.
+ask for approval of the exact plan and wait. On approval, resume at Step 10. On refusal, stop.
 
 ```bash
 python3 "${TESSIE_OPS_ROOT}/scripts/tessie-argv.py" --encode /tmp/tessie-argv-input.json
@@ -161,7 +161,7 @@ Report the accepted/refused result and finish here. Never replay uncertainty.
 
 ## Step 11 — Export Work Mileage
 
-Use on request or from an owner-authorized monthly task. Read
+Use only in an owner chat, on request or from an owner-authorized monthly task. Elsewhere, direct the requester to the owner chat and stop before gathering data. Read
 `references/work-mileage.md` for source gathering, the report input contract and
 the single monthly ambiguity batch. This step may use Steps 9–10 for tagging.
 
