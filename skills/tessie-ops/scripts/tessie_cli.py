@@ -14,11 +14,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
 
-from tessie_core import Clock, TessieClient, TessieError, report_failure
+from tessie_core import Clock, TessieClient, TessieError, emit, report_failure
 from tessie_policy import (
     ALLOWLIST_PATH,
     WITNESS_ENVIRON_PATH,
     Allowlist,
+    SelectorRequired,
     authorize,
     load_allowlist,
     parse_allowlist,
@@ -49,4 +50,6 @@ def guarded(runtime: Runtime, body: Callable[[], int]) -> int:
     try:
         return body()
     except TessieError as error:
+        if isinstance(error, SelectorRequired):
+            emit({"reason": error.code, "aliases": error.aliases}, runtime.out)
         return report_failure(error, runtime.err)

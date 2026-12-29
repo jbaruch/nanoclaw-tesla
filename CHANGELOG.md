@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.37 — 2026-12-29
+
+- fix(skills): clarify vehicle approval and brief coverage, and correct the watch setup link
+
 ## 0.5.35 — 2026-12-28
 
 - ci(release): document Tesla version alignment and skip checklist-only pushes (#58)

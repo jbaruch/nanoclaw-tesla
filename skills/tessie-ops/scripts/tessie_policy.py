@@ -384,6 +384,18 @@ def _find_entry(selector: str, allowlist: Allowlist) -> AllowedVehicle:
     )
 
 
+class SelectorRequired(TessieError):
+    """The user can choose one of the aliases admitted by this inventory."""
+
+    def __init__(self, aliases: list[str]) -> None:
+        super().__init__(
+            f"choose a vehicle with --vehicle (addressable: {', '.join(aliases)})",
+            code=SELECTOR_REQUIRED,
+            exit_code=EXIT_DENIED,
+        )
+        self.aliases = aliases
+
+
 def select_vehicle(
     selector: str | None,
     allowlist: Allowlist,
@@ -397,10 +409,13 @@ def select_vehicle(
             candidates = eligible_entries(allowlist, inventory)
             if len(candidates) == 1:
                 selector = candidates[0].alias
+            elif candidates:
+                raise SelectorRequired(sorted(v.alias for v in candidates))
             else:
-                names = ", ".join(sorted(v.alias for v in candidates)) or "none addressable"
                 raise _denied(
-                    f"choose a vehicle with --vehicle (addressable: {names})", SELECTOR_REQUIRED
+                    "no vehicle is currently addressable; ask the host owner to check protected "
+                    "vehicle policy and current inventory",
+                    "none_addressable",
                 )
     entry = _find_entry(selector, allowlist)
     live = inventory.get(entry.vin)

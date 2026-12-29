@@ -36,9 +36,10 @@ vehicle wake, bypass the cache or run charging poll to complete this summary.
 
 ## Step 3 — Use only proved lines
 
-Include each returned line once, without adding a vehicle condition. The morning
-brief owns its transport; this skill sends no separate notice. For a standalone
-owner request, state the returned lines and missing coverage plainly. Empty
-lines with partial coverage means no proved alert, not that all cars are healthy.
-Keep unknown checks separate from proved lines; never infer open firmware alerts
-from history or an available software update. Finish here.
+Return each proved line once. Separately report partial coverage, unavailable
+active firmware status (`firmware_active_status`) and each vehicle’s `unknown_checks`,
+even with empty `lines`. Never infer an all-clear or an open alert from history or updates.
+
+Give the owner both parts on direct requests. For morning runs, pass both to
+the brief. Its format controls delivery and omits the vehicle section when
+`lines` is empty. Send no separate notice. Finish here.
