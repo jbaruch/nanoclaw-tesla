@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.38 — 2026-12-29
+
+- Require the parallel suite to pass on the pushed commit before publishing.
+
 ## 0.5.37 — 2026-12-29
 
 - fix(skills): clarify vehicle approval and brief coverage, and correct the watch setup link
