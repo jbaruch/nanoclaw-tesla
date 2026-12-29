@@ -412,7 +412,11 @@ def select_vehicle(
             elif candidates:
                 raise SelectorRequired(sorted(v.alias for v in candidates))
             else:
-                raise _denied("no vehicle is currently addressable", "none_addressable")
+                raise _denied(
+                    "no vehicle is currently addressable; ask the host owner to check protected "
+                    "vehicle policy and current inventory",
+                    "none_addressable",
+                )
     entry = _find_entry(selector, allowlist)
     live = inventory.get(entry.vin)
     reason = denied_reason(entry, live)

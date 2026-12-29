@@ -18,6 +18,8 @@ The client:
 
 Exit codes shared by every CLI: 0 success, 1 failure, 2 usage (argparse),
 3 unconfirmed control, 4 denied by allowlist or chat authorization.
+When a read or preview needs the user's choice, exit 4 also returns
+{"reason": "selector_required", "aliases": [...]} on stdout.
 """
 
 # Eager Python 3.11 annotations let the fixed brief factory execute verified
