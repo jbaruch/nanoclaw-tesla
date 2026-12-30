@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.39 — 2026-12-29
+
+- Refresh both Coding Policy publisher pins to v0.10.144. Update PyYAML to 6.0.5 for tests.
+
 ## 0.5.38 — 2026-12-29
 
 - Require the parallel suite to pass on the pushed commit before publishing.
