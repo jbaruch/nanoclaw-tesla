@@ -21,6 +21,16 @@ jobs:
           SOURCE_COMMIT: HEAD
         run: python3 .github/scripts/acr-release-intent.py
 
+      # Review the ACR release and archive checksum monthly.
+      - name: Lint declared skills (ACR v0.25.0)
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/acr-linux-amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" https://github.com/jbaruch/agentic-context-registry/releases/download/v0.25.0/acr-linux-amd64.tar.gz
+          echo "486cc94c17e3f3a9febe99a76f6f8a05c28295c0ed40de4ebc1ac7cc3f07a073  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" acr
+          "$RUNNER_TEMP/acr" lint --root .
+
       # Match the existing passing CI's CPython patch, not a floating input.
       # Renovate's github-actions manager tracks setup-python's python-version;
       # renovate.json schedules weekly updates within the supported 3.11 line.

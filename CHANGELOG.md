@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.41 — 2026-12-30
+
+- ci(publish): gate publication on ACR skill lint
+
 ## 0.5.40 — 2026-12-29
 
 - Remove the repeated matching-version release test. The parameterized CLI test still checks the release receipt.
