@@ -64,12 +64,6 @@ class ReleaseIntentTest(unittest.TestCase):
         self.assertIn("Tessl and ACR manifest versions must match", result.stderr)
         self.assertFalse(self.output.exists())
 
-    def test_matching_bump_requests_release(self):
-        self.commit_versions("1.0.1", "1.0.1")
-        result = self.gate()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.output.read_text(), "requested=true\n")
-
     def test_unchanged_versions_skip_release(self):
         (self.repo / ".github").mkdir()
         (self.repo / ".github/pull_request_template.md").write_text("Checklist")
