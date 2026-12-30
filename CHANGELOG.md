@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.40 — 2026-12-29
+
+- Remove the repeated matching-version release test. The parameterized CLI test still checks the release receipt.
+
 ## 0.5.39 — 2026-12-29
 
 - Refresh both Coding Policy publisher pins to v0.10.144. Update PyYAML to 6.0.5 for tests.
