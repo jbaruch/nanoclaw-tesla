@@ -61,6 +61,7 @@ def test_tessl_json_floats_the_managed_policy_dependency() -> None:
 
 def test_cadence_skill_declares_both_cadence_and_script() -> None:
     watch = frontmatter(ROOT / "skills" / "tessie-watch" / "SKILL.md")
+    assert watch["cadence_scope"] == "main"
     assert watch["cadence"].endswith("(TZ=local)")
     script = watch["script"]
     assert script.endswith(".py") and ".." not in script
@@ -153,6 +154,7 @@ def test_workflows_reference_files_the_repo_ships() -> None:
 
 def test_running_late_cadence_uses_the_installed_precheck_timeout_field() -> None:
     fields = frontmatter(ROOT / "skills/tessie-running-late/SKILL.md")
+    assert fields["cadence_scope"] == "main"
     assert fields["cadence"] == "*/3 * * * * (TZ=local)"
     assert fields["script"] == "scripts/tessie-late-precheck.py"
     assert fields["agentModel"] == "claude-opus-5-5[1m]"

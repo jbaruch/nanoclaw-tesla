@@ -2,6 +2,7 @@
 name: tessie-running-late
 description: "Prepare or cancel event-specific running-late delegation, inspect running-late status, or run its native three-minute poll. Triggers: 'tell them if I am running late', 'approve lateness messages for this event', 'cancel running-late approval', 'running late status'."
 cadence: "*/3 * * * * (TZ=local)"
+cadence_scope: main
 script: "scripts/tessie-late-precheck.py"
 precheck_timeout_ms: 330000
 agentModel: "claude-opus-5-5[1m]"

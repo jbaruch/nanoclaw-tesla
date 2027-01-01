@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.43 — 2027-01-01
+
+- Schedule the running-late poll and vehicle health alerts only in registered Main.
+
 ## 0.5.42 — 2026-12-30
 
 - Refresh both Coding Policy publisher pins to 425b337.
